@@ -35,7 +35,7 @@ $env:SteamGameId = $AppId
 # Solo para pruebas: lo abre la app con Ctrl+Shift+P en una consola visible. -RpMode write (el que escribe)
 # o read (el amigo que lee), -RpLog = archivo donde queda todo anotado. Se cierra con Q.
 if ($RpTest) {
-    try { $host.UI.RawUI.WindowTitle = 'Buscador de versus - prueba de Steam' } catch {}
+    try { $host.UI.RawUI.WindowTitle = 'Queue 4 Dead - prueba de Steam' } catch {}
     if (-not (Get-Process left4dead2 -ErrorAction SilentlyContinue)) {
         Write-Host 'AbrÃ­ L4D2 primero: la prueba tiene que ser con el juego abierto.' -ForegroundColor Yellow
         Write-Host 'ApretÃ¡ Enter para cerrar.'; [void](Read-Host); exit 1

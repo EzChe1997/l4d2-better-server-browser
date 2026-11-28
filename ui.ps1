@@ -21,7 +21,7 @@ if (-not $Screenshot -and -not $env:L4D2_TEST_NOGROUP) {
             Add-Type -Name Front -Namespace L4dShell -MemberDefinition ('[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);' +
                 '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);' +
                 '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);')
-            $other = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.MainWindowTitle -like 'Buscador de versus*' } | Select-Object -First 1
+            $other = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and ($_.MainWindowTitle -like 'Queue 4 Dead*' -or $_.MainWindowTitle -like 'Buscador de versus*') } | Select-Object -First 1
             if ($other) {
                 if ([L4dShell.Front]::IsIconic($other.MainWindowHandle)) { [void][L4dShell.Front]::ShowWindow($other.MainWindowHandle, 9) }
                 [void][L4dShell.Front]::SetForegroundWindow($other.MainWindowHandle)
@@ -40,6 +40,285 @@ if (-not ('L4dShell.Redraw' -as [type])) {
 [Windows.Forms.Application]::EnableVisualStyles()
 
 $settings = Get-Settings
+
+# ---------------- idioma ----------------
+# Los textos de la app están escritos en español y pasan por L: si el idioma es inglés, L busca la frase
+# en esta tabla (las que tienen {0}, {1}... se completan con -f). Lo que no está en la tabla sale en español.
+# El idioma se elige en la rueda de ajustes; la primera vez se toma el de Windows (español o, si no, inglés).
+$script:lang = [string]$settings.Language
+if ($env:L4D2_LANG) { $script:lang = $env:L4D2_LANG }   # pruebas
+if ($script:lang -notin 'es', 'en') { $script:lang = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'es') { 'es' } else { 'en' } }
+$script:EN = New-Object Collections.Hashtable([StringComparer]::Ordinal)
+# español <TAB> inglés, una frase por línea (\n = salto de línea)
+foreach ($line in (@'
+   ·   en tu grupo	   ·   in your group
+   ·   grupo de {0}	   ·   {0}'s group
+  {0} ocultos (solo amigos / mutaciones).	  {0} hidden (friends only / mutations).
+ Reiniciá cuando quieras.	 Restart whenever you like.
+(Experimental) Primero los de poco ping y justo los lugares que necesitan (al entrar ustedes se llena la partida).\nLos 'seguros' siguen pesando.	(Experimental) Low ping and exactly the slots you need first (the game fills up when you join).\n'Safe' ones still weigh in.
+1  (solo vos)	1  (just you)
+Abrí L4D2 para ver también quién está jugando	Open L4D2 to also see who's playing
+Actualizar la lista sola	Refresh the list automatically
+Actualizarse sola al abrir	Update itself on launch
+Agregar a favoritos	Add to favorites
+Ajustes: actualizar sola, actualizaciones e idioma	Settings: auto refresh, updates and language
+Al volver a esta ventana (si la lista tiene más de 2 min) y al salir de una partida o sala.	When you come back to this window (if the list is over 2 min old) and when you leave a game or lobby.
+Alguien salió del grupo: ahora son {0}.	Someone left the group: you're {0} now.
+Amigo	Friend
+Buscando actualizaciones...	Checking for updates...
+Buscando partidas en curso...	Searching games in progress...
+Buscando salas de espera...	Searching lobbies...
+Buscando...	Searching...
+Buscar	Search
+Buscar actualizaciones	Check for updates
+Búsqueda	Scavenge
+COMPETITIVO	COMPETITIVE
+Cambiaste a {0}: busco de nuevo apenas termine esta búsqueda.	Switched to {0}: I'll search again as soon as this search ends.
+Campañas	Campaigns
+Competitivo	Competitive
+Copiar link	Copy link
+Dedicados	Dedicated
+Dejar de seguir al líder un rato (seguís en el grupo).	Stop following the leader for a while (you stay in the group).
+Del ping más bajo al más alto, sin mirar nada más.	From lowest to highest ping, nothing else.
+Desmarcar	Unpin
+Dónde está tu grupo	Where your group is
+EN LA SALA	IN THE LOBBY
+EN PARTIDA	IN GAME
+ESTUVISTE HACE {0} H	YOU WERE HERE {0} H AGO
+ESTUVISTE HACE {0} MIN	YOU WERE HERE {0} MIN AGO
+ESTUVISTE RECIÉN	YOU WERE JUST HERE
+ESTÁS ACÁ	YOU'RE HERE
+El grupo tiene {0} jugadores: en versus entran hasta 4 por equipo.	The group has {0} players: versus fits up to 4 per team.
+El seguimiento está en pausa: tocá para que te vuelva a llevar con el líder.	Following is paused: click to go back to following the leader.
+El server de {0} está lleno: te meto apenas se libere un lugar.	{0}'s server is full: I'll get you in as soon as a slot opens.
+Elegí cuántos son y tocá Buscar.	Choose how many you are and click Search.
+Elegí un amigo y entrás a su grupo: la app te lleva a su server o sala cada vez que se mueve.	Pick a friend to join their group: the app takes you to their server or lobby every time they move.
+English (pronto)	English
+Entrando a la sala...  Si "Compartir mi partida" está tildado, tus amigos que te siguen entran solos.	Joining the lobby...  If "Share my game" is checked, friends following you join automatically.
+Entrando a {0}...  Si quedan en equipos distintos: ESC > Cambiar de equipo.	Joining {0}...  If you end up on different teams: ESC > Change team.
+Entrando al server...	Joining the server...
+Español	Español
+Estás acá	You're here
+Estás en el grupo de {0}.	You're in {0}'s group.
+Estás en el lobby de {0}.	You're in {0}'s lobby.
+Estás en el server de {0}. Si se cambia de server o arma otro lobby, te llevo.	You're on {0}'s server. If they switch servers or start another lobby, I'll take you.
+Estás en la última versión (v{0}).	You're on the latest version (v{0}).
+FAVORITO	FAVORITE
+Favoritos sin lugar ahora: {0}.  {1}	Favorites with no room right now: {0}.  {1}
+Favoritos: no sirve en oficiales (cambian de puerto)	Favorites: not available for official servers (their port changes)
+Filtros	Filters
+Filtros ({0})	Filters ({0})
+GRANDE ({0})	LARGE ({0})
+GRUPO ARMADO ({0})	PREMADE ({0})
+HOST LOCAL	LOCAL HOST
+Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with Valve
+Host local	Local host
+Ideales primero	Best match first
+Idioma	Language
+Incluir mutaciones	Include mutations
+Incluir servers de más de 8	Include servers with more than 8
+Incluir solo amigos	Include friends only
+Instala las versiones nuevas de la app apenas la abrís.	Installs new versions of the app as soon as you open it.
+JUSTO PARA USTEDES	JUST RIGHT FOR YOU
+Jugás solo por ahora.	You're playing solo for now.
+La partida de {0} se llenó mientras entrabas: te meto apenas se libere un lugar.	{0}'s game filled up while you were joining: I'll get you in as soon as a slot opens.
+La partida del lobby de {0} arrancó: entrás con el lobby.	The game from {0}'s lobby started: you're going in with the lobby.
+Las partidas en curso de la lista de Steam son todas de servers dedicados. Las que hostea un jugador aparecen en "Salas de espera".	Games in progress from Steam's list are all on dedicated servers. Player-hosted ones show up in "Lobbies".
+Las salas de espera son partidas comunes del juego: no hay ZoneMod ni competitivos. Para eso mirá "Partidas en curso".	Lobbies are regular game matches: there's no ZoneMod or competitive. For those, check "Games in progress".
+Link copiado. Pegáselo a tus amigos (Discord/WhatsApp).	Link copied. Paste it to your friends (Discord/WhatsApp).
+Lleno	Full
+Líder	Leader
+Líder del grupo: los demás lo siguen a su server o sala	Group leader: everyone else follows them to their server or lobby
+MAPA CUSTOM	CUSTOM MAP
+MARCADO	PINNED
+MUTACIÓN	MUTATION
+Mapas custom / otros	Custom maps / other
+Marcar	Pin
+Menor ping	Lowest ping
+Modo	Mode
+Modo de juego a buscar: versus, versus realista, versus supervivencia o búsqueda (scavenge)	Game mode to search: versus, realism versus, survival versus or scavenge
+Mostrando {0} de {1} servers {2} con gente ({3} seguros).	Showing {0} of {1} {2} servers with players ({3} safe).
+Mostrando {0} de {1} {2} ({3} seguros).{4}  Última búsqueda: {5}	Showing {0} of {1} {2} ({3} safe).{4}  Last search: {5}
+Mostrando {0} partidas {1} ({2} seguras): son oficiales de Valve con sala pública de ese modo.  {3}	Showing {0} {1} games ({2} safe): official Valve servers with a public lobby for that mode.  {3}
+Mutaciones	Mutations
+Más lugares	Most slots
+Más lugares libres	Most free slots
+Más opciones: servers grandes, solo amigos y mutaciones	More options: large servers, friends only and mutations
+Más seguros	Safest
+Más seguros primero	Safest first
+Nada coincide con estos filtros ahora. Probá con otra campaña, modo o tipo de server.	Nothing matches these filters right now. Try another campaign, mode or server type.
+Nada con estos filtros. Casi todos los servers ZoneMod y de mapas custom están en EE.UU. (150-190 ms): subí el ping máximo a 200 y tocá Buscar.	Nothing with these filters. Almost all ZoneMod and custom map servers are in the US (150-190 ms): raise max ping to 200 and click Search.
+Ningún amigo con L4D2 o la app abierta ahora	No friends with L4D2 or the app open right now
+No encuentro Left 4 Dead 2 instalado.	Can't find Left 4 Dead 2 installed.
+No encuentro tu cuenta de Steam: abrí Steam.	Can't find your Steam account: open Steam.
+No hay salas de espera de versus con lugar para ustedes ahora. Probá de nuevo en un rato.	No versus lobbies with room for you right now. Try again in a bit.
+No hay servers con lugar. Probá subir el ping máximo o buscar de nuevo en un rato.	No servers with room. Try raising max ping or search again in a bit.
+No pude abrir la prueba: {0}	Couldn't open the test: {0}
+No pude buscar actualizaciones: {0}	Couldn't check for updates: {0}
+No pude meterte en el server de {0} después de 4 intentos. Entrá a mano o esperá a que se mueva.	Couldn't get you into {0}'s server after 4 tries. Join manually or wait for them to move.
+OFICIAL VALVE	OFFICIAL VALVE
+Oficiales de Valve	Valve official
+Oficiales sin sala pública	Official with no public lobby
+Otra región	Other region
+Otro (20 a 400 ms), y Enter:	Other (20 to 400 ms), then Enter:
+PRIVADA	PRIVATE
+Para jugar con un amigo: 'Unirse a un amigo'.	To play with a friend: 'Join a friend'.
+Para seguir a {0}, abrí L4D2: la app mira en tu Steam dónde está mientras jugás.	To follow {0}, open L4D2: the app checks your Steam for where they are while you play.
+Partidas	Games
+Partidas 5v5 o más grandes	5v5 or bigger games
+Partidas de 5 contra 5 o más grandes. Cambiarlo vuelve a buscar.	5 vs 5 or bigger games. Changing it searches again.
+Partidas en curso	Games in progress
+Partidas en servers oficiales sin sala pública: casi siempre son de 'solo amigos' o privadas.\nSi entrás directo, el juego te mete igual en una partida de solo amigos.	Games on official servers with no public lobby: almost always 'friends only' or private.\nIf you join directly, the game still puts you in a friends-only match.
+Pausar	Pause
+Pidiendo la lista de servidores a Steam...	Asking Steam for the server list...
+Pidiéndole a Steam las salas de espera de {0}...	Asking Steam for {0} lobbies...
+Ping máx.	Max ping
+Ping máximo	Max ping
+Português (em breve)	Português (soon)
+Primero donde seguro quedan en el mismo equipo, después por ping.	Where you're sure to end up on the same team first, then by ping.
+Primero los ideales	Best match first
+Primero los que tienen más lugares libres (después, por ping).	Most free slots first (then by ping).
+PÚBLICA	PUBLIC
+Queda 1	1 left
+Quedan {0}	{0} left
+Queue 4 Dead  (v{0})	Queue 4 Dead  (v{0})
+Queue 4 Dead: el server browser potenciado para Left 4 Dead 2	Queue 4 Dead: the supercharged server browser for Left 4 Dead 2
+Quitar de favoritos	Remove from favorites
+Quién hostea: oficiales de Valve, servers dedicados de la comunidad o un jugador	Who hosts: Valve official, community dedicated servers or a player
+Qué se juega en el server: vanilla, competitivo (confogl) o ZoneMod	What's played on the server: vanilla, competitive (confogl) or ZoneMod
+Realismo, Taaannnkk! y otros	Realism, Taaannnkk! and others
+Reanudar	Resume
+Reiniciar	Restart
+Reiniciar para usar la v{0}	Restart to use v{0}
+Revisando si esta partida oficial es pública (no de solo amigos). Tarda unos segundos. Tocá la tarjeta para marcarla y no perderla de vista.	Checking whether this official game is public (not friends only). Takes a few seconds. Click the card to pin it so you don't lose it.
+SALA DE ESPERA	LOBBY
+SIN PARTIDA (ESPERAN GENTE)	NO GAME (WAITING FOR PLAYERS)
+SOLO AMIGOS	FRIENDS ONLY
+SOLO AMIGOS?	FRIENDS ONLY?
+Sala de espera	Lobby
+Salas	Lobbies
+Salas de espera	Lobbies
+Salas que todavía no arrancaron, como las del buscador del juego	Lobbies that haven't started yet, like the ones in the game's matchmaking
+Salir	Leave
+Saliste del grupo.	You left the group.
+Se instaló la versión {0}	Version {0} was installed
+Se liberó un lugar en el server de {0}: entrando...	A slot opened on {0}'s server: joining...
+Se sumó alguien al grupo: ahora son {0}.	Someone joined the group: you're {0} now.
+Seguimiento activado: te llevo con {0}.	Following on: I'll take you to {0}.
+Seguimiento en pausa.	Following paused.
+Seguimiento en pausa. 'Reanudar' lo vuelve a activar.	Following paused. 'Resume' turns it back on.
+Servers con una partida ya empezada y lugar libre	Servers with a game already underway and a free slot
+Servers de más de 8	Servers with more than 8
+Servers solo de amigos	Friends-only servers
+Servers versus con mutaciones u otro modo (realismo, Taaannnkk!, etc.).	Versus servers with mutations or another mode (realism, Taaannnkk!, etc.).
+Sin límite	No limit
+Sos el líder: te siguen a donde vayas.	You're the leader: they follow you wherever you go.
+Te llevo a donde vaya {0}.	I'll take you wherever {0} goes.
+Te uniste al grupo de {0}. Te llevo a donde vaya.	You joined {0}'s group. I'll take you wherever they go.
+Tipo	Type
+Todas	All
+Todas las campañas	All campaigns
+Todos	All
+Tu grupo	Your group
+Tu región	Your region
+Unirme	Join
+Unirse a un amigo  ▾	Join a friend  ▾
+Verificando...	Checking...
+Versión {0}	Version {0}
+Versus realista	Realism versus
+Versus supervivencia	Survival versus
+Vos	You
+Ya estás en el server de {0}.	You're already on {0}'s server.
+Ya se instaló la versión {0}: reiniciá la app para usarla.	Version {0} is already installed: restart the app to use it.
+Ya te llevé al server de {0} ({1}). Te llevo de nuevo cuando se mueva.	I already took you to {0}'s server ({1}). I'll take you again when they move.
+a más de {0} ms	over {0} ms
+con la app abierta	with the app open
+de más de 8	with more than 8
+en el menú de L4D2	in the L4D2 menu
+en una sala de espera	in a lobby
+jugando en un server	playing on a server
+salas de espera	lobbies
+sin lugar para ustedes	without room for you
+{0}   (pegalo en Win+R con el juego abierto)	{0}   (paste it in Win+R with the game open)
+{0}   (pegalo en Win+R)   o en la consola del juego: connect {1}	{0}   (paste it in Win+R)   or in the game console: connect {1}
+{0}  ·  Capítulo {1}	{0}  ·  Chapter {1}
+{0} de solo amigos	{0} friends only
+{0} eligió una partida: te llevo ya.	{0} picked a game: taking you there now.
+{0} está en el menú del juego. Cuando entre a un server o arme un lobby, te llevo.	{0} is in the game menu. When they join a server or start a lobby, I'll take you.
+{0} está en otro server: te llevo.	{0} is on another server: taking you there.
+{0} está en un lobby. Te llevo...	{0} is in a lobby. Taking you there...
+{0} está en un server: te llevo.	{0} is on a server: taking you there.
+{0} ms	{0} ms
+{0} mutaciones	{0} mutations
+{0} no está jugando L4D2 ahora.	{0} isn't playing L4D2 right now.
+{0} por campaña / modo / server	{0} by campaign / mode / server
+{0} ya está en tu grupo.	{0} is already in your group.
+{0}: en el menú del juego	{0}: in the game menu
+{0}: no está jugando L4D2	{0}: not playing L4D2
+Marcado. Clic para desmarcarlo.	Pinned. Click to unpin.
+Clic para marcarlo: queda arriba de la lista y no se pierde cuando se actualiza.	Click to pin it: it stays at the top of the list and isn't lost when the list refreshes.
+Clic derecho: favoritos.	Right click: favorites.
+No hay salas de espera de {0} con lugar para ustedes ahora. Se juega mucho menos que el versus: mirá también en Partidas en curso o probá en un rato.	No {0} lobbies with room for you right now. It's played much less than versus: also check Games in progress or try again in a bit.
+No hay partidas de {0} con lugar para ustedes ahora. Se juega mucho menos que el versus: mirá también en Salas de espera o probá en un rato.	No {0} games with room for you right now. It's played much less than versus: also check Lobbies or try again in a bit.
+1 marcado ya no aparece (se llenó o se vació).	1 pinned server no longer shows up (it filled up or emptied).
+{0} marcados ya no aparecen (se llenaron o se vaciaron).	{0} pinned servers no longer show up (they filled up or emptied).
+  Afuera: {0}.	  Filtered out: {0}.
+  Ocultos: {0}.	  Hidden: {0}.
+de {0}	{0}
+Seguro	Safe
+Probable	Likely
+Depende	Depends
+Ups, algo falló (quedó anotado en eventos.log): {0}	Oops, something went wrong (logged to eventos.log): {0}
+Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with Valve
+'@ -split "`r?`n")) {
+    $kv = $line -split "`t"
+    if ($kv.Count -eq 2) { $script:EN[$kv[0].Replace('\n', "`n")] = $kv[1].Replace('\n', "`n") }
+}
+function L([string]$es) {
+    if ($script:lang -eq 'es') { return $es }
+    $t = $script:EN[$es]
+    if ($t) { return $t }
+    return $es
+}
+# Textos que arma el buscador (finder.ps1, a veces en otro hilo): se traducen al mostrarlos
+$script:EN_RX = @(
+    @('^Midiendo ping de servers versus con lugar\.\.\. \((\d+) contestaron de (\d+)\)$', 'Pinging versus servers with room... ($1 of $2 replied)'),
+    @('^Midiendo ping de (\d+) servers versus con lugar\.\.\.$', 'Pinging $1 versus servers with room...'),
+    @('^Reintentando (\d+) servers que no contestaron\.\.\.$', 'Retrying $1 servers that didn''t reply...'),
+    @('^Revisando si siguen teniendo lugar\.\.\.$', 'Checking they still have room...'),
+    @('^Revisando cuáles partidas oficiales son públicas\.\.\.$', 'Checking which official games are public...'),
+    @('^Pidiendo la lista de servidores a Steam\.\.\.$', 'Asking Steam for the server list...'),
+    @('^Steam está ocupado con la lista de servidores, reintentando\.\.\.$', 'Steam is busy with the server list, retrying...'),
+    @('^Steam tardó demasiado en dar la lista de servidores\.$', 'Steam took too long to send the server list.'),
+    @('^No pude pedirle la lista de servidores a Steam: ', 'Couldn''t get the server list from Steam: '),
+    @('^Listo: (\d+) servers \((\d+) seguros\)\. ', 'Done: $1 servers ($2 safe). '),
+    @('^No encuentro Left 4 Dead 2 instalado\.$', 'Can''t find Left 4 Dead 2 installed.'),
+    @('^No encuentro ', 'Can''t find '),
+    @('^Steam tardó demasiado en responder\.$', 'Steam took too long to respond.'),
+    @('^Steam no terminó de responder \(la salida quedó abierta\)\.$', 'Steam didn''t finish responding.'),
+    @('^No pude leer las salas de Steam\. ', 'Couldn''t read Steam lobbies. '),
+    @('^Quedan (\d+) lugares de 8\.$', '$1 of 8 slots left.'),
+    @('^Entran los (\d+) en el mismo equipo \(quedan (\d+) lugares de 8\)\.$', 'All $1 fit on the same team ($2 of 8 slots left).'),
+    @('^Quedan (\d+) lugares, pero los pueden separar: cambiense de equipo en la sala antes de empezar\.$', '$1 slots left, but you might get split up: switch teams in the lobby before starting.'),
+    @('^Hay lugar para (\d+) juntos sea cual sea el reparto$', 'Room for $1 together however teams are split'),
+    @('^Seguramente (\d+) vs (\d+) ', 'Probably $1 vs $2 '),
+    @('^Depende de como esten repartidos ', 'Depends on how teams are split '),
+    @('entraron juntos: ', 'joined together: '),
+    @('^Sala de espera  ·  ', 'Lobby  ·  '),
+    @('Server oficial de Valve$', 'Official Valve server'),
+    @('Server dedicado$', 'Dedicated server'),
+    @('La hostea un jugador$', 'Hosted by a player'),
+    @('Sala pública$', 'Public lobby'),
+    @('  ·  Capítulo (\d+)', '  ·  Chapter $1'),
+    @('  ·  Búsqueda$', '  ·  Scavenge')
+)
+function Convert-FinderText([string]$s) {
+    if ($script:lang -eq 'es' -or -not $s) { return $s }
+    $t = $script:EN[$s]
+    if ($t) { return $t }
+    foreach ($r in $script:EN_RX) { $s = $s -replace $r[0], $r[1] }
+    return $s
+}
 $mapDir = Join-Path $here 'mapas'
 New-Item -ItemType Directory -Force $mapDir | Out-Null
 # Mapas custom: lo aprendido (campaña/mapa -> Workshop) se guarda en mapas\custom.json
@@ -190,7 +469,7 @@ $pumpTimer = New-Object Windows.Forms.Timer
 $pumpTimer.Interval = 150
 $script:searchState = $null
 $pumpTimer.add_Tick({
-        if ($script:busy['servers'] -and $script:searchState -and $status.Text -ne $script:searchState.Msg) { $status.Text = $script:searchState.Msg }
+        if ($script:busy['servers'] -and $script:searchState -and $status.Text -ne (Convert-FinderText $script:searchState.Msg)) { $status.Text = Convert-FinderText $script:searchState.Msg }
         if ($script:busy['servers']) { try { Add-LiveRows } catch { Write-AppLog "Error mostrando servers a medida que llegan: $($_.Exception.Message)" } }
         if ($script:busy['servers'] -and $script:searchState -and $script:searchState.Msg -ne $script:searchLogged) {
             $script:searchLogged = $script:searchState.Msg
@@ -285,7 +564,7 @@ function Get-UiText([string]$s) { if ($script:gameLook) { return $s.ToUpper() } 
 
 function Get-MapTitle([string]$map) {
     if ($map -match '^(c\d+)m(\d+)_' -and $campaigns.Contains($Matches[1])) {
-        return "$($campaigns[$Matches[1]])  ·  Capítulo $($Matches[2])"
+        return ((L "{0}  ·  Capítulo {1}") -f $($campaigns[$Matches[1]]), $($Matches[2]))
     }
     return $map
 }
@@ -353,10 +632,227 @@ function New-FieldLabel([string]$text) {
     return $l
 }
 
+# Controles dibujados por la app (en vez de los de Windows, que se ven de otra época): chips con bordes
+# redondeados, interruptores y menús oscuros. Son rectángulos y texto: no pesan más que los de Windows.
+if (-not ('L4dToggleTile' -as [type])) {
+    Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+public static class L4dDraw {
+    public static GraphicsPath Round(Rectangle r, int rad) {
+        var p = new GraphicsPath();
+        int d = Math.Min(rad * 2, Math.Min(r.Width, r.Height));
+        if (d <= 1) { p.AddRectangle(r); return p; }
+        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure(); return p;
+    }
+}
+// Chip / pestaña / botón: "Clave  Valor  [n]  v". Active = abierto o elegido.
+public class L4dPill : Control {
+    public string Key = "", Value = "", Badge = "", Glyph = "";
+    public bool Chevron = true, Active, Compact;
+    public Color Fill = Color.Empty, FillActive = Color.Empty, Hover = Color.Empty, Border = Color.Empty, BorderActive = Color.Empty;
+    public Color KeyColor = Color.Gray, ValueColor = Color.White, ValueActive = Color.Empty, BadgeFill = Color.Gray, BadgeActive = Color.Empty, BadgeText = Color.White;
+    public Font KeyFont, ValueFont, BadgeFont, GlyphFont;
+    public int Radius = 0, PadX = 12;
+    bool hot;
+    const TextFormatFlags TF = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+    public L4dPill() {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        Cursor = Cursors.Hand; Height = 32;
+    }
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
+    static int W(string s, Font f) { return (string.IsNullOrEmpty(s) || f == null) ? 0 : TextRenderer.MeasureText(s, f, new Size(4000, 100), TF).Width; }
+    bool ShowKey { get { return !Compact && !string.IsNullOrEmpty(Key); } }
+    public int Measure() {
+        int w = PadX;
+        if (Glyph != "") w += W(Glyph, GlyphFont) + (Value != "" ? 6 : 0);
+        if (ShowKey) w += W(Key, KeyFont) + 6;
+        w += W(Value, ValueFont);
+        if (Badge != "") w += 7 + W(Badge, BadgeFont) + 12;
+        if (Chevron) w += 14;
+        return w + PadX;
+    }
+    public void Fit() { Width = Measure(); Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics;
+        int rad = Radius >= 0 ? Radius : Height / 2;
+        g.SmoothingMode = rad > 0 ? SmoothingMode.AntiAlias : SmoothingMode.None;
+        var r = new Rectangle(0, 0, Width - 1, Height - 1);
+        Color fill = Active && !FillActive.IsEmpty ? FillActive : (hot && !Hover.IsEmpty ? Hover : Fill);
+        Color border = Active && !BorderActive.IsEmpty ? BorderActive : Border;
+        using (var p = L4dDraw.Round(r, rad)) {
+            if (!fill.IsEmpty) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+            if (!border.IsEmpty) using (var pen = new Pen(border)) g.DrawPath(pen, p);
+        }
+        int x = PadX;
+        var mid = Height / 2;
+        Func<string, Font, Color, int> draw = (s, f, c) => {
+            var sz = TextRenderer.MeasureText(g, s, f, new Size(4000, 100), TF);
+            TextRenderer.DrawText(g, s, f, new Point(x, mid - sz.Height / 2), c, TF);
+            return sz.Width;
+        };
+        Color vc = Active && !ValueActive.IsEmpty ? ValueActive : ValueColor;
+        // Solo ícono (la rueda): centrado en el botón, midiendo el dibujo y no la caja del texto
+        if (Glyph != "" && Value == "" && !ShowKey && Badge == "" && !Chevron) {
+            TextRenderer.DrawText(g, Glyph, GlyphFont, new Rectangle(0, 0, Width, Height), vc, TF | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            return;
+        }
+        if (Glyph != "") x += draw(Glyph, GlyphFont, vc) + (Value != "" ? 6 : 0);
+        if (ShowKey) x += draw(Key, KeyFont, KeyColor) + 6;
+        if (Value != "") x += draw(Value, ValueFont, vc);
+        if (Badge != "") {
+            x += 7;
+            int bw = W(Badge, BadgeFont) + 12, bh = 18;
+            var br = new Rectangle(x, mid - bh / 2, bw, bh);
+            using (var p = L4dDraw.Round(br, rad > 0 ? bh / 2 : 0)) using (var b = new SolidBrush(Active && !BadgeActive.IsEmpty ? BadgeActive : BadgeFill)) g.FillPath(b, p);
+            var sz = TextRenderer.MeasureText(g, Badge, BadgeFont, new Size(4000, 100), TF);
+            TextRenderer.DrawText(g, Badge, BadgeFont, new Point(x + (bw - sz.Width) / 2, mid - sz.Height / 2), BadgeText, TF);
+            x += bw;
+        }
+        g.SmoothingMode = SmoothingMode.AntiAlias;   // la flechita sí, suavizada
+        if (Chevron) {
+            x += 6;
+            using (var pen = new Pen(KeyColor, 1.6f)) g.DrawLines(pen, new[] { new PointF(x, mid - 2), new PointF(x + 4, mid + 2), new PointF(x + 8, mid - 2) });
+        }
+    }
+}
+// Opción que se prende entera (recuadro con casilla, título y descripción): toda la superficie es clickeable
+public class L4dToggleTile : Control {
+    public bool On;
+    public string Title = "", Desc = "";
+    public Font TitleFont, DescFont;
+    public Color Fill = Color.Black, FillOn = Color.DarkRed, Hover = Color.Empty, Line = Color.Gray, Accent = Color.Red, Box = Color.Gray, TextColor = Color.White, DimColor = Color.Gray;
+    public event EventHandler Toggled;
+    bool hot;
+    const TextFormatFlags TF = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+    public L4dToggleTile() {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        Height = 56; Cursor = Cursors.Hand;
+    }
+    public void Fit() {
+        int w1 = TextRenderer.MeasureText(Title, TitleFont, new Size(4000, 100), TF).Width;
+        int w2 = TextRenderer.MeasureText(Desc, DescFont, new Size(4000, 100), TF).Width;
+        Width = 14 + 18 + 12 + Math.Max(w1, w2) + 16;
+    }
+    public void Flip() { On = !On; Invalidate(); if (Toggled != null) Toggled(this, EventArgs.Empty); }
+    protected override void OnClick(EventArgs e) { Flip(); base.OnClick(e); }
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics;
+        Color fill = On ? FillOn : (hot && !Hover.IsEmpty ? Hover : Fill);
+        using (var b = new SolidBrush(fill)) g.FillRectangle(b, 0, 0, Width, Height);
+        using (var pen = new Pen(On ? Accent : Line)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        int s = 18, bx = 14, by = (Height - s) / 2;
+        if (On) {
+            using (var b = new SolidBrush(Accent)) g.FillRectangle(b, bx, by, s, s);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(Color.White, 2.2f)) g.DrawLines(pen, new[] { new PointF(bx + 4f, by + 9.5f), new PointF(bx + 7.5f, by + 13f), new PointF(bx + 14f, by + 5f) });
+            g.SmoothingMode = SmoothingMode.None;
+        } else using (var pen = new Pen(Box, 1.5f)) g.DrawRectangle(pen, bx + 0.75f, by + 0.75f, s - 1.5f, s - 1.5f);
+        int x = bx + s + 12;
+        var s1 = TextRenderer.MeasureText(g, Title, TitleFont, new Size(4000, 100), TF);
+        var s2 = TextRenderer.MeasureText(g, Desc, DescFont, new Size(4000, 100), TF);
+        int top = (Height - s1.Height - 3 - s2.Height) / 2;
+        int tw = Math.Max(10, Width - x - 10);
+        TextRenderer.DrawText(g, Title, TitleFont, new Rectangle(x, top, tw, s1.Height + 6), TextColor, TF | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, Desc, DescFont, new Rectangle(x, top + s1.Height + 3, tw, s2.Height + 6), DimColor, TF | TextFormatFlags.EndEllipsis);
+    }
+}
+// Menús oscuros con el rojo de la app
+public class L4dColors : ProfessionalColorTable {
+    public Color Bg = Color.Black, Sel = Color.DimGray, Line = Color.Gray;
+    public override Color ToolStripDropDownBackground { get { return Bg; } }
+    public override Color ImageMarginGradientBegin { get { return Bg; } }
+    public override Color ImageMarginGradientMiddle { get { return Bg; } }
+    public override Color ImageMarginGradientEnd { get { return Bg; } }
+    public override Color MenuBorder { get { return Line; } }
+    public override Color MenuItemBorder { get { return Sel; } }
+    public override Color MenuItemSelected { get { return Sel; } }
+    public override Color MenuItemSelectedGradientBegin { get { return Sel; } }
+    public override Color MenuItemSelectedGradientEnd { get { return Sel; } }
+    public override Color MenuItemPressedGradientBegin { get { return Sel; } }
+    public override Color MenuItemPressedGradientEnd { get { return Sel; } }
+    public override Color SeparatorDark { get { return Line; } }
+    public override Color SeparatorLight { get { return Bg; } }
+    public override Color CheckBackground { get { return Bg; } }
+    public override Color CheckSelectedBackground { get { return Sel; } }
+    public override Color CheckPressedBackground { get { return Sel; } }
+}
+public class L4dMenuRenderer : ToolStripProfessionalRenderer {
+    public Color Text = Color.White, Dim = Color.Gray, Accent = Color.DarkRed;
+    public L4dMenuRenderer(L4dColors c) : base(c) { RoundedEdges = false; }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Enabled ? Text : Dim; base.OnRenderItemText(e); }
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Dim; base.OnRenderArrow(e); }
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) {
+        var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = e.ImageRectangle; int s = 15;
+        var box = new Rectangle(r.X + (r.Width - s) / 2, r.Y + (r.Height - s) / 2, s, s);
+        using (var b = new SolidBrush(Accent)) g.FillRectangle(b, box);
+        using (var pen = new Pen(Color.White, 2f)) g.DrawLines(pen, new[] { new PointF(box.X + 3.5f, box.Y + 7.5f), new PointF(box.X + 6.5f, box.Y + 10.5f), new PointF(box.X + 11.5f, box.Y + 4.5f) });
+    }
+}
+"@
+}
+$F.Pill = New-GameFont 'Trade Gothic Bold' 11 'Segoe UI Semibold' 9.25
+$F.PillKey = New-GameFont 'TradeGothic' 11 'Segoe UI' 9.25
+$F.Glyph = New-Object Drawing.Font('Segoe UI Symbol', 13)
+$menuColors = New-Object L4dColors
+$menuColors.Bg = RGB 30 29 27; $menuColors.Sel = RGB 58 55 51; $menuColors.Line = RGB 66 62 57
+$menuRenderer = New-Object L4dMenuRenderer($menuColors)
+$menuRenderer.Text = $C.Text; $menuRenderer.Dim = $C.Dim; $menuRenderer.Accent = $C.Accent
+[Windows.Forms.ToolStripManager]::Renderer = $menuRenderer   # todos los menús de la app
+
+# Chip de la fila de filtros: "Clave  Valor  v"
+function New-FilterChip([string]$key, [string]$value) {
+    $p = New-Object L4dPill
+    $p.Key = $key; $p.Value = $value
+    $p.KeyFont = $F.PillKey; $p.ValueFont = $F.Pill
+    $p.KeyColor = $C.Dim; $p.ValueColor = $C.Text
+    $p.Fill = $C.Card; $p.Hover = $C.CardHi; $p.FillActive = $C.CardHi
+    $p.Border = RGB 66 62 57; $p.BorderActive = $C.Text
+    $p.BackColor = $C.Panel; $p.Height = 32
+    $p.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 0)
+    $p.Fit()
+    return $p
+}
+# Muestra el menú de un chip debajo de él; el chip queda marcado mientras el menú está abierto
+$script:menuOwner = @{}
+$script:menuClosed = @{ Chip = $null; At = 0 }
+function Show-ChipMenu($chip, $menu) {
+    # Clic en el chip con su menú abierto: Windows cierra el menú al apretar el mouse y el clic llega
+    # después al chip. Si ese mismo chip lo acaba de cerrar, el clic era para cerrarlo: no se reabre.
+    if ($script:menuClosed.Chip -eq $chip -and ([Environment]::TickCount - $script:menuClosed.At) -lt 300) {
+        $script:menuClosed.Chip = $null
+        return
+    }
+    if (-not $script:menuOwner.ContainsKey($menu)) {
+        $menu.add_Closed({
+                $ch = $script:menuOwner[$this]
+                if ($ch) {
+                    $ch.Active = $false; $ch.Invalidate()
+                    # Solo cuenta si se cerró con el mouse encima del chip (no al elegir una opción ni con Esc)
+                    if ($_.CloseReason -eq 'AppClicked' -and $ch.ClientRectangle.Contains($ch.PointToClient([Windows.Forms.Cursor]::Position))) {
+                        $script:menuClosed.Chip = $ch; $script:menuClosed.At = [Environment]::TickCount
+                    }
+                }
+            })
+    }
+    $script:menuOwner[$menu] = $chip
+    $chip.Active = $true; $chip.Invalidate()
+    $menu.Show($chip, (New-Object Drawing.Point(0, ($chip.Height + 4))))
+}
+
 # ---------------- ventana ----------------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Buscador de versus · L4D2'
+$form.Text = 'Queue 4 Dead'
 $form.Size = New-Object Drawing.Size(1120, 780)
+if ($Screenshot -and $env:L4D2_SHOT_SIZE -match '^(\d+)x(\d+)$') { $form.Size = New-Object Drawing.Size([int]$Matches[1], [int]$Matches[2]) }   # pruebas
 $form.MinimumSize = New-Object Drawing.Size(860, 520)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.Bg; $form.ForeColor = $C.Text; $form.Font = $F.Body
@@ -366,60 +862,115 @@ $header = New-Object Windows.Forms.Panel
 $header.Dock = 'Top'; $header.Height = 84; $header.BackColor = $C.Panel
 $header.Width = $form.ClientSize.Width   # ancho real antes de anclar cosas a la derecha
 $header.BackgroundImageLayout = 'None'
-$title = New-Text 'BUSCADOR DE VERSUS' $F.Title $C.Text
-$title.UseCompatibleTextRendering = $true   # Stubble solo se dibuja bien con GDI+
+# Nombre: "QUEUE 4 DEAD" con el 4 en rojo (tres textos juntos en un panel transparente)
+$title = New-Object Windows.Forms.Panel
+$title.BackColor = [Drawing.Color]::Transparent
+$tx = 0; $th = 0
+foreach ($part in @(@('QUEUE', $C.Text), @('4', $C.AccentHi), @('DEAD', $C.Text))) {
+    $l = New-Text $part[0] $F.Title $part[1]
+    $l.UseCompatibleTextRendering = $true   # Stubble solo se dibuja bien con GDI+
+    $l.BackColor = [Drawing.Color]::Transparent
+    $l.Location = New-Object Drawing.Point($tx, 0)
+    $title.Controls.Add($l)
+    $tx += $l.PreferredWidth - 4; $th = [math]::Max($th, $l.PreferredHeight)
+}
+$title.Size = New-Object Drawing.Size(($tx + 4), $th)
 $title.Location = New-Object Drawing.Point(16, 22)
-$subtitle = New-Text 'Left 4 Dead 2  ·  servers con lugar para tu grupo' $F.Sub $C.Dim
-$subtitle.Location = New-Object Drawing.Point(19, 44)
-$btnSearch = New-FlatButton (Get-UiText 'Buscar') $C.Accent $C.AccentHi 140 38
-$btnSearch.Anchor = 'Top, Right'
-$btnSearch.Location = New-Object Drawing.Point(($form.ClientSize.Width - 156), 12)
+$btnSearch = New-FlatButton (Get-UiText (L "Buscar")) $C.Accent $C.AccentHi 132 38
+# "Actualizar la lista sola" vive en el menú de ajustes; la casilla queda como dato (no se muestra)
 $chkAuto = New-Object Windows.Forms.CheckBox
-$chkAuto.Text = 'Actualizar sola'; $chkAuto.AutoSize = $true; $chkAuto.ForeColor = $C.Dim
-$chkAuto.BackColor = [Drawing.Color]::Transparent; $chkAuto.Checked = [bool]$settings.AutoRefresh
-$chkAuto.Anchor = 'Top, Right'
-$chkAuto.Font = $F.Small
-$chkAuto.Location = New-Object Drawing.Point(($form.ClientSize.Width - 154), 52)   # debajo de Buscar
-# Que buscar: partidas en curso (servers) o salas de espera (lobbies de Steam)
-$btnViewServers = New-FlatButton (Get-UiText 'Partidas en curso') $C.Input $C.CardHi 176 32
-$btnViewLobbies = New-FlatButton (Get-UiText 'Salas de espera') $C.Input $C.CardHi 164 32
-$btnViewServers.Location = New-Object Drawing.Point(400, 20)
-$btnViewLobbies.Location = New-Object Drawing.Point(576, 20)
+$chkAuto.Checked = [bool]$settings.AutoRefresh
+# Que buscar: partidas en curso (servers) o salas de espera (lobbies de Steam). Pestañas con la cantidad.
+function New-TabPill([string]$text, [string]$view) {
+    $p = New-Object L4dPill
+    $p.Value = Get-UiText $text; $p.Tag = $view; $p.Chevron = $false
+    $p.ValueFont = $F.Btn; $p.BadgeFont = $F.Chip
+    $p.ValueColor = $C.Dim; $p.ValueActive = $C.Text
+    $p.Fill = [Drawing.Color]::FromArgb(170, $C.Input); $p.Hover = $C.Card; $p.FillActive = $C.CardHi; $p.BorderActive = $C.Accent
+    $p.BadgeFill = $C.CardHi; $p.BadgeActive = $C.Accent; $p.BadgeText = $C.Text
+    $p.Height = 36; $p.PadX = 14
+    $p.BackColor = [Drawing.Color]::Transparent
+    $p.Fit()
+    return $p
+}
+$btnViewServers = New-TabPill (L "Partidas en curso") 'servers'
+$btnViewLobbies = New-TabPill (L "Salas de espera") 'lobbies'
+# Ajustes (rueda): actualizar sola, actualizaciones, idioma
+$btnGear = New-Object L4dPill
+$btnGear.Glyph = [string][char]0x2699; $btnGear.GlyphFont = $F.Glyph; $btnGear.Chevron = $false
+$btnGear.ValueColor = $C.Text; $btnGear.Fill = [Drawing.Color]::FromArgb(170, $C.Input); $btnGear.Hover = $C.Card; $btnGear.FillActive = $C.CardHi
+$btnGear.Border = RGB 66 62 57; $btnGear.BorderActive = $C.Text
+$btnGear.Size = New-Object Drawing.Size(38, 38); $btnGear.PadX = 9
+$btnGear.BackColor = [Drawing.Color]::Transparent
+$script:titleX = 16
+# Encabezado de izquierda a derecha: logo, título, pestañas ... ajustes, Buscar. Si no entra todo, primero
+# se esconde el título y después las pestañas se acortan ("Partidas" / "Salas").
+function Update-HeaderLayout {
+    $mid = [int](($header.Height - 14) / 2)   # los últimos 14 px son el borde rasgado
+    $btnSearch.Location = New-Object Drawing.Point(($header.ClientSize.Width - 16 - $btnSearch.Width), ($mid - [int]($btnSearch.Height / 2)))
+    $btnGear.Location = New-Object Drawing.Point(($btnSearch.Left - 8 - $btnGear.Width), ($mid - [int]($btnGear.Height / 2)))
+    $limit = $btnGear.Left - 16
+    foreach ($short in $false, $true) {
+        $btnViewServers.Value = Get-UiText $(if ($short) { (L "Partidas") } else { (L "Partidas en curso") })
+        $btnViewLobbies.Value = Get-UiText $(if ($short) { (L "Salas") } else { (L "Salas de espera") })
+        $btnViewServers.Fit(); $btnViewLobbies.Fit()
+        $tabsW = $btnViewServers.Width + 4 + $btnViewLobbies.Width
+        $title.Visible = ($script:titleX + $title.Width + 24 + $tabsW) -le $limit
+        $x = if ($title.Visible) { $script:titleX + $title.Width + 24 } else { $script:titleX }
+        if ($x + $tabsW -le $limit) { break }
+    }
+    $btnViewServers.Location = New-Object Drawing.Point($x, ($mid - [int]($btnViewServers.Height / 2)))
+    $btnViewLobbies.Location = New-Object Drawing.Point(($btnViewServers.Right + 4), $btnViewServers.Top)
+}
 # Qué modo de juego se busca (uno a la vez, en las dos pestañas): versus, versus realista, versus
 # supervivencia o búsqueda. Al cambiarlo se vuelve a buscar.
 $script:game = if ($gameModes.Contains([string]$settings.Game)) { [string]$settings.Game } else { 'versus' }
 if ($Screenshot -and $env:L4D2_GAME -and $gameModes.Contains($env:L4D2_GAME)) { $script:game = $env:L4D2_GAME }   # pruebas
-$btnGame = New-FlatButton '' $C.Input $C.CardHi 150 32
-$btnGame.Location = New-Object Drawing.Point(750, 20)
 $menuGame = New-Object Windows.Forms.ContextMenuStrip
 $menuGame.ShowCheckMargin = $true; $menuGame.ShowImageMargin = $false
 $gameItems = [ordered]@{}
 foreach ($k in $gameModes.Keys) {
-    $it = New-Object Windows.Forms.ToolStripMenuItem($gameModes[$k])
+    $it = New-Object Windows.Forms.ToolStripMenuItem((L $gameModes[$k]))
     $it.Tag = $k
     $it.add_Click({ Set-Game ([string]$this.Tag) })
     [void]$menuGame.Items.Add($it)
     $gameItems[$k] = $it
 }
-# Solo para quien tiene apikey.txt: poder buscar sin ella (como un amigo) sin renombrar el archivo
-$itemKey = $null
-if (Test-Path (Join-Path $here 'apikey.txt')) {
-    [void]$menuGame.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
-    $itemKey = New-Object Windows.Forms.ToolStripMenuItem('Usar API key de respaldo')
-    $itemKey.Checked = $settings.UseApiKey -ne $false
-    $itemKey.add_Click({
-            $itemKey.Checked = -not $itemKey.Checked
-            $settings.UseApiKey = $itemKey.Checked
-            Save-Settings $settings
-            $status.Text = if ($itemKey.Checked) { 'API key activada: si Steam no da la lista, se usa la Web API.' } else { 'API key apagada: la app busca como alguien que no la tiene.' }
-            Write-AppLog "API key de respaldo: $($itemKey.Checked)"
+# Menú de ajustes (la rueda)
+$menuGear = New-Object Windows.Forms.ContextMenuStrip
+$menuGear.ShowCheckMargin = $true; $menuGear.ShowImageMargin = $false
+$itemAuto = New-Object Windows.Forms.ToolStripMenuItem((L "Actualizar la lista sola"))
+$itemAuto.CheckOnClick = $true; $itemAuto.Checked = $chkAuto.Checked
+$itemAuto.ToolTipText = (L "Al volver a esta ventana (si la lista tiene más de 2 min) y al salir de una partida o sala.")
+$itemAuto.add_CheckedChanged({ $chkAuto.Checked = $itemAuto.Checked })
+$itemAutoUpd = New-Object Windows.Forms.ToolStripMenuItem((L "Actualizarse sola al abrir"))
+$itemAutoUpd.CheckOnClick = $true; $itemAutoUpd.Checked = $settings.AutoUpdate -ne $false
+$itemAutoUpd.ToolTipText = (L "Instala las versiones nuevas de la app apenas la abrís.")
+$itemAutoUpd.add_CheckedChanged({ $settings.AutoUpdate = $itemAutoUpd.Checked })
+$itemLang = New-Object Windows.Forms.ToolStripMenuItem((L "Idioma"))
+foreach ($lg in @(@('es', 'Español'), @('en', 'English'), @('pt', (L 'Português (em breve)')))) {
+    $li = New-Object Windows.Forms.ToolStripMenuItem($lg[1])
+    $li.Tag = $lg[0]; $li.Checked = $lg[0] -eq $script:lang; $li.Enabled = $lg[0] -ne 'pt'
+    # Cambiar de idioma reinicia la app (los textos se arman una vez, al abrir)
+    $li.add_Click({
+            if ($this.Tag -eq $script:lang) { return }
+            $settings.Language = [string]$this.Tag
+            Write-AppLog "Idioma: $($this.Tag)"
+            Restart-App
         })
-    [void]$menuGame.Items.Add($itemKey)
+    [void]$itemLang.DropDownItems.Add($li)
 }
-$btnGame.add_Click({ $menuGame.Show($btnGame, (New-Object Drawing.Point(0, $btnGame.Height))) })
+$itemCheckUpd = New-Object Windows.Forms.ToolStripMenuItem((L "Buscar actualizaciones"))
+$itemCheckUpd.add_Click({ Request-Update -Manual })
+$itemVersion = New-Object Windows.Forms.ToolStripMenuItem(((L "Versión {0}") -f $AppVersion))
+$itemVersion.Enabled = $false
+$itemFan = New-Object Windows.Forms.ToolStripMenuItem((L "Herramienta de fans, sin relación con Valve"))
+$itemFan.Enabled = $false
+[void]$menuGear.Items.AddRange([Windows.Forms.ToolStripItem[]]@($itemAuto, $itemAutoUpd, $itemLang, (New-Object Windows.Forms.ToolStripSeparator), $itemCheckUpd, $itemVersion, $itemFan))
+$btnGear.add_Click({ Show-ChipMenu $btnGear $menuGear })
 function Update-GameButton {
-    $short = @{ versus = 'Versus'; mutation12 = 'V. realista'; mutation15 = 'V. supervivencia'; scavenge = 'Búsqueda' }
-    $btnGame.Text = Get-UiText "$($short[$script:game])  ▾"
+    $short = @{ versus = 'Versus'; mutation12 = (L "Versus realista"); mutation15 = (L "Versus supervivencia"); scavenge = (L "Búsqueda") }
+    $chipGame.Value = $short[$script:game]; $chipGame.Fit()
     foreach ($k in $gameItems.Keys) { $gameItems[$k].Checked = $k -eq $script:game }
 }
 
@@ -430,9 +981,27 @@ function Get-UiImage([string]$name) {
     if (-not (Test-Path $p)) { return $null }
     try { return [Drawing.Image]::FromStream((New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($p)))) } catch { return $null }
 }
+# Logo de la app: los lugares de una partida, tres ocupados y el que queda libre (en rojo) es el tuyo.
+# $grid = 2x2 (ícono); si no, en fila (encabezado). $x,$y,$sq = esquina y lado de cada cuadrado.
+function Draw-SlotsMark($g, [single]$x, [single]$y, [single]$sq, [switch]$Grid) {
+    $fill = New-Object Drawing.SolidBrush($C.Text)
+    $step = $sq * 28 / 22
+    $boxes = if ($Grid) { @(@(0, 0), @(1, 0), @(0, 1), @(1, 1)) } else { @(@(0, 0), @(1, 0), @(2, 0), @(3, 0)) }
+    for ($i = 0; $i -lt 4; $i++) {
+        $bx = $x + $boxes[$i][0] * $step; $by = $y + $boxes[$i][1] * $step
+        if ($i -lt 3) { $g.FillRectangle($fill, $bx, $by, $sq, $sq) }
+        else {
+            $w = [math]::Max(1.5, $sq * 4 / 22)
+            $pen = New-Object Drawing.Pen($C.AccentHi, $w)
+            $pen.Alignment = 'Inset'
+            $g.DrawRectangle($pen, $bx, $by, $sq, $sq)
+            $pen.Dispose()
+        }
+    }
+    $fill.Dispose()
+}
 function Update-HeaderArt {
-    $bg = Get-UiImage 'ui_bg'; $logo = Get-UiImage 'ui_logo'; $edge = Get-UiImage 'ui_edge'
-    if (-not $logo) { return }
+    $bg = Get-UiImage 'ui_bg'; $edge = Get-UiImage 'ui_edge'
     $W = 2560; $H = $header.Height
     $bmp = New-Object Drawing.Bitmap($W, $H)
     $g = [Drawing.Graphics]::FromImage($bmp)
@@ -458,62 +1027,56 @@ function Update-HeaderArt {
             $g.DrawImage($edge, (New-Object Drawing.Rectangle($x, ($H - $eh), 1024, $eh)), 0, 0, $edge.Width, $edge.Height, 'Pixel', $ia)
         }
     }
-    $lh = 54; $lw = [int]($logo.Width * $lh / $logo.Height)
-    $g.DrawImage($logo, 16, 9, $lw, $lh)
+    $sq = 16; $lw = [int]($sq * (3 * 28 / 22 + 1))
+    $g.SmoothingMode = 'None'
+    Draw-SlotsMark $g 20 ([int](($H - 14 - $sq) / 2)) $sq
+    $lw += 4
     $g.Dispose()
     $header.BackgroundImage = $bmp
-    $title.Location = New-Object Drawing.Point((28 + $lw), [int](($H - 14 - $title.Height) / 2))   # centrado sobre el borde rasgado
-    $x = [math]::Max(400, $title.Right + 30)
-    $btnViewServers.Left = $x; $btnViewLobbies.Left = $x + $btnViewServers.Width
-    $btnGame.Left = $btnViewLobbies.Right + 12
+    $script:titleX = 28 + $lw
+    $title.Location = New-Object Drawing.Point($script:titleX, [int](($H - 14 - $title.Height) / 2))   # centrado sobre el borde rasgado
+    Update-HeaderLayout
 }
-$btnViewServers.Tag = 'servers'; $btnViewLobbies.Tag = 'lobbies'
 $tips = New-Object Windows.Forms.ToolTip
-$tips.SetToolTip($chkAuto, 'Actualiza la lista al volver a esta ventana (si tiene más de 2 min) y cuando salís de una partida o sala.')
-$tips.SetToolTip($btnViewServers, 'Servers con una partida ya empezada y lugar libre')
-$tips.SetToolTip($btnViewLobbies, 'Salas que todavía no arrancaron, como las del buscador del juego')
-$tips.SetToolTip($btnGame, 'Modo de juego a buscar: versus, versus realista, versus supervivencia o búsqueda (scavenge)')
-Update-GameButton
-$header.Controls.AddRange(@($title, $btnViewServers, $btnViewLobbies, $btnGame, $chkAuto, $btnSearch))
+$tips.SetToolTip($btnViewServers, (L "Servers con una partida ya empezada y lugar libre"))
+$tips.SetToolTip($btnViewLobbies, (L "Salas que todavía no arrancaron, como las del buscador del juego"))
+$tips.SetToolTip($btnGear, (L "Ajustes: actualizar sola, actualizaciones e idioma"))
+$header.Controls.AddRange(@($title, $btnViewServers, $btnViewLobbies, $btnGear, $btnSearch))
+Update-HeaderLayout
 Update-HeaderArt
+$header.add_Resize({ Update-HeaderLayout })
 
-# Ícono de la app: el "4" rojo de L4D2 (el del spinner, sacado del juego) con una lupa blanca en la
-# esquina, para que se reconozca como algo de L4D2 sin confundirse con el ícono del juego.
-# Se arma una vez en varios tamaños (mapas\app.ico) y se usa en la ventana y la barra de tareas.
-function New-AppIconImage([Drawing.Image]$four, [int]$size) {
+# Ícono de la app: el logo (los cuatro lugares, en 2x2) sobre un cuadrado oscuro, así se ve igual
+# en barras de tareas claras y oscuras. Dibujo propio, nada sacado del juego.
+# Se arma una vez en varios tamaños (mapas\q4d.ico) y se usa en la ventana y la barra de tareas.
+function New-AppIconImage([int]$size) {
     $bmp = New-Object Drawing.Bitmap($size, $size)
     $g = [Drawing.Graphics]::FromImage($bmp)
-    $g.SmoothingMode = 'AntiAlias'; $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
-    $g.Clear([Drawing.Color]::Transparent)
-    $g.DrawImage($four, 0, 0, ($size * 0.84), ($size * 0.84))
-    # Lupa: lente blanca con borde oscuro abajo a la derecha, y el mango en diagonal
-    $s = [single]$size
-    $r = $s * 0.17; $cx = $s * 0.74; $cy = $s * 0.74
-    $w = [math]::Max(1.5, $s * 0.075)
-    $dark = New-Object Drawing.Pen([Drawing.Color]::FromArgb(230, 12, 12, 11), ($w * 2.2))
-    $dark.StartCap = 'Round'; $dark.EndCap = 'Round'
-    $white = New-Object Drawing.Pen([Drawing.Color]::White, $w)
-    $white.StartCap = 'Round'; $white.EndCap = 'Round'
-    $hx1 = $cx + $r * 0.72; $hy1 = $cy + $r * 0.72; $hx2 = $s * 0.97; $hy2 = $s * 0.97
-    $g.DrawLine($dark, $hx1, $hy1, $hx2, $hy2)
-    $g.FillEllipse((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(230, 12, 12, 11))), ($cx - $r - $w), ($cy - $r - $w), (2 * ($r + $w)), (2 * ($r + $w)))
-    $g.FillEllipse((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(150, 40, 40, 38))), ($cx - $r), ($cy - $r), (2 * $r), (2 * $r))
-    $g.DrawEllipse($white, ($cx - $r), ($cy - $r), (2 * $r), (2 * $r))
-    $g.DrawLine($white, $hx1, $hy1, ($hx2 - $w * 0.3), ($hy2 - $w * 0.3))
+    $g.SmoothingMode = 'None'; $g.PixelOffsetMode = 'Half'
+    $g.Clear($C.Panel)
+    # Medidas del diseño en una grilla de 120: cuadrados de 44, separados 12, con 10 de margen
+    $u = $size / 120.0
+    $sq = [math]::Round(44 * $u); $gap = [math]::Max(1, [math]::Round(12 * $u))
+    $m = [math]::Floor(($size - 2 * $sq - $gap) / 2)
+    $fill = New-Object Drawing.SolidBrush($C.Text)
+    $g.FillRectangle($fill, $m, $m, $sq, $sq)
+    $g.FillRectangle($fill, ($m + $sq + $gap), $m, $sq, $sq)
+    $g.FillRectangle($fill, $m, ($m + $sq + $gap), $sq, $sq)
+    $w = [math]::Max(1, [math]::Round(8 * $u))
+    $pen = New-Object Drawing.Pen($C.AccentHi, $w); $pen.Alignment = 'Inset'
+    $g.DrawRectangle($pen, ($m + $sq + $gap), ($m + $sq + $gap), ($sq - 1), ($sq - 1))
+    $pen.Dispose(); $fill.Dispose()
     $g.Dispose()
     return $bmp
 }
 function Get-AppIcon {
-    $ico = Join-Path $mapDir 'app.ico'
+    $ico = Join-Path $mapDir 'q4d.ico'
     if (-not (Test-Path $ico)) {
-        $src = Join-Path $mapDir 'spinner_9.png'
-        if (-not (Test-Path $src)) { return $null }
         try {
-            $four = [Drawing.Image]::FromStream((New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($src))))
             # .ico con una imagen PNG por tamaño
             $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
             $pngs = foreach ($sz in $sizes) {
-                $im = New-AppIconImage $four $sz
+                $im = New-AppIconImage $sz
                 $ms = New-Object IO.MemoryStream
                 if ($sz -ge 256) { $im.Save($ms, [Drawing.Imaging.ImageFormat]::Png) }
                 else {
@@ -552,7 +1115,7 @@ function Get-AppIcon {
 }
 function Update-AppIcon { $i = Get-AppIcon; if ($i) { $form.Icon = $i; Update-Shortcut } }
 
-# Acceso directo "Buscador de versus" al lado del .bat: con el ícono de la app (a un .bat no se le puede
+# Acceso directo "Queue 4 Dead" al lado del .bat: con el ícono de la app (a un .bat no se le puede
 # cambiar el ícono), abre sin que parpadee la ventana negra y lleva la misma identidad que la ventana, así
 # se puede anclar a la barra de tareas como corresponde. Se rehace si falta o si la carpeta cambió de lugar.
 if (-not ('L4dShortcut' -as [type])) {
@@ -622,74 +1185,77 @@ public static class L4dShortcut {
 # De paso la app aparece en la lista de Inicio y en la búsqueda ("buscador").
 function Update-Shortcut {
     if ($Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
-    $ico = Join-Path $mapDir 'app.ico'
+    $ico = Join-Path $mapDir 'q4d.ico'
     if (-not (Test-Path $ico)) { return }
     $finderPath = Join-Path $here 'finder.ps1'
     $lnkArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$finderPath`""
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $startMenu = [Environment]::GetFolderPath('Programs')
-    foreach ($lnk in @((Join-Path $here 'Buscador de versus.lnk'), $(if ($startMenu) { Join-Path $startMenu 'Buscador de versus.lnk' }))) {
+    # Nombre viejo: se borra (el nuevo se llama como la app)
+    foreach ($old in @((Join-Path $here 'Buscador de versus.lnk'), $(if ($startMenu) { Join-Path $startMenu 'Buscador de versus.lnk' }), (Join-Path $mapDir 'app.ico'))) {
+        if ($old -and (Test-Path $old)) { try { Remove-Item $old -Force; Write-AppLog "Archivo viejo borrado: $old" } catch {} }
+    }
+    $changed = $false
+    foreach ($lnk in @((Join-Path $here 'Queue 4 Dead.lnk'), $(if ($startMenu) { Join-Path $startMenu 'Queue 4 Dead.lnk' }))) {
         if (-not $lnk) { continue }
         try {
             if ((Test-Path $lnk) -and ([L4dShortcut]::ReadArgs($lnk) -eq $lnkArgs)) { continue }
             # 7 = arranca minimizada: la consola de PowerShell no llega a verse antes de esconderse
-            [L4dShortcut]::Save($lnk, $ps, $lnkArgs, $here, $ico, 'Buscador de versus para Left 4 Dead 2', 'L4D2.BuscadorDeVersus', 7)
+            [L4dShortcut]::Save($lnk, $ps, $lnkArgs, $here, $ico, (L "Queue 4 Dead: el server browser potenciado para Left 4 Dead 2"), 'L4D2.BuscadorDeVersus', 7)   # el ID queda igual: Windows la sigue reconociendo como la misma app
             Write-AppLog "Acceso directo creado: $lnk"
+            $changed = $true
         } catch { Write-AppLog "No pude crear el acceso directo ${lnk}: $($_.Exception.Message)" }
     }
+    # Windows guarda el ícono de la barra de tareas en una caché: si cambió el acceso directo, que la refresque
+    if ($changed) { try { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden } catch {} }
 }
 Update-AppIcon
 
 # Filtros
-$filters = New-Row 42
 $numParty = New-Object Windows.Forms.NumericUpDown
 $numParty.Minimum = 1; $numParty.Maximum = 4; $numParty.Width = 48
 $numParty.Value = 1   # no se muestra: lo maneja el grupo (Update-Group); arranca en 1 = solo vos
 # "Somos" es solo texto: el tamaño del grupo se calcula solo con quienes te siguen
-$lblParty = New-Text '1  (solo vos)' $F.Body $C.Text
+$lblParty = New-Text (L "1  (solo vos)") $F.Body $C.Text
 $lblParty.Margin = New-Object Windows.Forms.Padding(0, 6, 0, 0)
 function Update-PartyLabel {
     $n = if ($script:groupCount -gt 0) { [int]$script:groupCount } else { [int]$numParty.Value }
-    $lblParty.Text = if ($n -le 1) { '1  (solo vos)' } else { "$n" }
+    $lblParty.Text = if ($n -le 1) { (L "1  (solo vos)") } else { "$n" }
 }
 $numPing = New-Object Windows.Forms.NumericUpDown
 $numPing.Minimum = 20; $numPing.Maximum = 400; $numPing.Increment = 10; $numPing.Width = 64
 $numPing.Value = [math]::Min(400, [math]::Max(20, [int]$settings.MaxPing)); Set-Dark $numPing
 $chkBig = New-Object Windows.Forms.CheckBox
-$chkBig.Text = 'Incluir servers de más de 8'; $chkBig.AutoSize = $true; $chkBig.ForeColor = $C.Text
+$chkBig.Text = (L "Incluir servers de más de 8"); $chkBig.AutoSize = $true; $chkBig.ForeColor = $C.Text
 $chkBig.Checked = $IncludeBig.IsPresent; $chkBig.Margin = New-Object Windows.Forms.Padding(24, 5, 0, 0)
 # Por defecto no se muestran: oficiales sin sala publica (casi siempre "solo amigos") y mutaciones
 $chkFriendsOnly = New-Object Windows.Forms.CheckBox
-$chkFriendsOnly.Text = 'Incluir solo amigos'; $chkFriendsOnly.AutoSize = $true; $chkFriendsOnly.ForeColor = $C.Text
+$chkFriendsOnly.Text = (L "Incluir solo amigos"); $chkFriendsOnly.AutoSize = $true; $chkFriendsOnly.ForeColor = $C.Text
 $chkFriendsOnly.Checked = [bool]$settings.IncludeFriendsOnly; $chkFriendsOnly.Margin = New-Object Windows.Forms.Padding(16, 5, 0, 0)
-(New-Object Windows.Forms.ToolTip).SetToolTip($chkFriendsOnly, "Partidas en servers oficiales sin sala pública: casi siempre son de 'solo amigos' o privadas.`nSi entrás directo, el juego te mete igual en una partida de solo amigos.")
+(New-Object Windows.Forms.ToolTip).SetToolTip($chkFriendsOnly, (L "Partidas en servers oficiales sin sala pública: casi siempre son de 'solo amigos' o privadas.`nSi entrás directo, el juego te mete igual en una partida de solo amigos."))
 $chkMutation = New-Object Windows.Forms.CheckBox
-$chkMutation.Text = 'Incluir mutaciones'; $chkMutation.AutoSize = $true; $chkMutation.ForeColor = $C.Text
+$chkMutation.Text = (L "Incluir mutaciones"); $chkMutation.AutoSize = $true; $chkMutation.ForeColor = $C.Text
 $chkMutation.Checked = [bool]$settings.IncludeMutations; $chkMutation.Margin = New-Object Windows.Forms.Padding(16, 5, 0, 0)
-(New-Object Windows.Forms.ToolTip).SetToolTip($chkMutation, 'Servers versus con mutaciones u otro modo (realismo, Taaannnkk!, etc.).')
+(New-Object Windows.Forms.ToolTip).SetToolTip($chkMutation, (L "Servers versus con mutaciones u otro modo (realismo, Taaannnkk!, etc.)."))
 # Experimental: primero los servers "ideales" (poco ping y los lugares justos para el grupo, así se llena)
 $chkIdeal = New-Object Windows.Forms.CheckBox
-$chkIdeal.Text = 'Primero los ideales'; $chkIdeal.AutoSize = $true; $chkIdeal.ForeColor = $C.Text
+$chkIdeal.Text = (L "Primero los ideales"); $chkIdeal.AutoSize = $true; $chkIdeal.ForeColor = $C.Text
 $chkIdeal.Checked = [bool]$settings.PreferIdeal; $chkIdeal.Margin = New-Object Windows.Forms.Padding(16, 5, 0, 0)
 (New-Object Windows.Forms.ToolTip).SetToolTip($chkIdeal, "(Experimental) Ordena poniendo primero los que tienen poco ping y justo los lugares que necesitan`n(al entrar ustedes se llena la partida). Los 'seguros' siguen pesando: un 'depende' baja en la lista.")
-$lblPing = New-FieldLabel 'Ping máximo'
+$lblPing = New-FieldLabel (L "Ping máximo")
 $lblPing.Margin = New-Object Windows.Forms.Padding(0, 6, 6, 0)
-$filters.Controls.AddRange(@($lblPing, $numPing, (New-FieldLabel 'ms'), $chkBig, $chkFriendsOnly, $chkMutation))
 
 # Campaña y tipo de server (filtran la ultima busqueda al instante)
-$modeBar = New-Row 40
-$btnCamp = New-FlatButton 'Todas  ▾' $C.Input $C.CardHi 200 26
-$btnCamp.Font = $F.Body; $btnCamp.TextAlign = 'MiddleLeft'
-$btnCamp.FlatAppearance.BorderSize = 1; $btnCamp.FlatAppearance.BorderColor = $C.Gray
+$btnCamp = New-FilterChip (L "Campañas") (L "Todas")
 $menuCamp = New-Object Windows.Forms.ContextMenuStrip
 $menuCamp.ShowCheckMargin = $true; $menuCamp.ShowImageMargin = $false
-$itemAll = New-Object Windows.Forms.ToolStripMenuItem('Todas las campañas')
+$itemAll = New-Object Windows.Forms.ToolStripMenuItem((L "Todas las campañas"))
 [void]$menuCamp.Items.Add($itemAll)
 [void]$menuCamp.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
 $savedCamps = @($settings.Campaigns | Where-Object { $_ })
 $campItems = [ordered]@{}
 foreach ($k in (@($campaigns.Keys) + 'custom')) {
-    $label = if ($k -eq 'custom') { 'Mapas custom / otros' } else { $campaigns[$k] }
+    $label = if ($k -eq 'custom') { (L "Mapas custom / otros") } else { $campaigns[$k] }
     $it = New-Object Windows.Forms.ToolStripMenuItem($label)
     $it.CheckOnClick = $true; $it.Tag = $k; $it.Checked = $savedCamps -contains $k
     [void]$menuCamp.Items.Add($it)
@@ -700,13 +1266,11 @@ $menuCamp.add_Closing({ if ($_.CloseReason -eq 'ItemClicked') { $_.Cancel = $tru
 
 # Dos filtros de casillas, iguales en las dos pestañas: Modo (que se juega) y Server (quien hostea).
 # Sin nada tildado = todos. El estado vive en el Tag del boton (los eventos lo leen de $this).
-function New-MultiPick($options, $saved, [int]$width) {
-    $btn = New-FlatButton 'Todos  ▾' $C.Input $C.CardHi $width 26
-    $btn.Font = $F.Body; $btn.TextAlign = 'MiddleLeft'
-    $btn.FlatAppearance.BorderSize = 1; $btn.FlatAppearance.BorderColor = $C.Gray
+function New-MultiPick($options, $saved, [string]$key) {
+    $btn = New-FilterChip $key (L "Todos")
     $menu = New-Object Windows.Forms.ContextMenuStrip
     $menu.ShowCheckMargin = $true; $menu.ShowImageMargin = $false
-    $all = New-Object Windows.Forms.ToolStripMenuItem('Todos')
+    $all = New-Object Windows.Forms.ToolStripMenuItem((L "Todos"))
     [void]$menu.Items.Add($all)
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
     $items = [ordered]@{}
@@ -722,8 +1286,8 @@ function New-MultiPick($options, $saved, [int]$width) {
     return $pick
 }
 
-$modeOptions = [ordered]@{ vanilla = 'Vanilla'; competitivo = 'Competitivo'; zonemod = 'ZoneMod' }
-$hostOptions = [ordered]@{ official = 'Oficiales de Valve'; dedicated = 'Dedicados'; listen = 'Host local' }
+$modeOptions = [ordered]@{ vanilla = 'Vanilla'; competitivo = (L "Competitivo"); zonemod = 'ZoneMod' }
+$hostOptions = [ordered]@{ official = (L "Oficiales de Valve"); dedicated = (L "Dedicados"); listen = (L "Host local") }
 # Config vieja (un solo combo "Tipo de server") -> los dos filtros nuevos
 $savedMode = @($settings.ModeFilter | Where-Object { $_ })
 $savedHost = @($settings.HostFilter | Where-Object { $_ })
@@ -740,16 +1304,197 @@ if ($null -eq $settings.ModeFilter -and $null -eq $settings.HostFilter) {
     if (-not $savedHost.Count -and [string]$settings.LobbyType -like 'Sin host local*') { $savedHost = @('official', 'dedicated') }
     if ($HideValve) { $savedHost = @('dedicated', 'listen') }
 }
-$pickMode = New-MultiPick $modeOptions $savedMode 210
-$pickHost = New-MultiPick $hostOptions $savedHost 220
+$pickMode = New-MultiPick $modeOptions $savedMode (L "Tipo")
+$pickHost = New-MultiPick $hostOptions $savedHost 'Server'
 
-$lblMode = New-FieldLabel 'Modo'
-$lblMode.Margin = New-Object Windows.Forms.Padding(24, 6, 6, 0)
-$lblHost = New-FieldLabel 'Server'
-$lblHost.Margin = New-Object Windows.Forms.Padding(24, 6, 6, 0)
-# "Primero los ideales" va en esta fila (y no en la del ping) porque sirve en las dos pestañas
-$chkIdeal.Margin = New-Object Windows.Forms.Padding(24, 5, 0, 0)
-$modeBar.Controls.AddRange(@((New-FieldLabel 'Campañas'), $btnCamp, $lblMode, $pickMode.Button, $lblHost, $pickHost.Button, $chkIdeal))
+# ---- Fila de filtros: "Filtros" (lo que casi no se toca) y un chip por cada filtro, con lo que tiene elegido ----
+$chipBar = New-Object Windows.Forms.Panel
+$chipBar.Dock = 'Top'; $chipBar.Height = 50; $chipBar.BackColor = $C.Panel
+$chipBar.Padding = New-Object Windows.Forms.Padding(16, 9, 16, 0)
+$chipFlow = New-Object Windows.Forms.FlowLayoutPanel
+$chipFlow.Dock = 'Fill'; $chipFlow.WrapContents = $false; $chipFlow.BackColor = $C.Panel
+$chipRight = New-Object Windows.Forms.FlowLayoutPanel
+$chipRight.Dock = 'Right'; $chipRight.AutoSize = $true; $chipRight.WrapContents = $false; $chipRight.BackColor = $C.Panel
+
+$btnFilters = New-FilterChip '' (Get-UiText (L "Filtros"))
+$btnFilters.Chevron = $false; $btnFilters.Fill = $C.CardHi; $btnFilters.FillActive = $C.Text; $btnFilters.ValueActive = $C.Bg
+$btnFilters.Glyph = [string][char]0x2630; $btnFilters.GlyphFont = New-Object Drawing.Font('Segoe UI Symbol', 10)
+$btnFilters.Fit()
+$chipGame = New-FilterChip (L "Modo") 'Versus'
+$chipGame.add_Click({ Show-ChipMenu $chipGame $menuGame })
+Update-GameButton
+$chipPing = New-FilterChip (L "Ping máx.") ''
+$chipSort = New-FilterChip 'Ordenar' ''
+$chipSort.Fill = [Drawing.Color]::Empty; $chipSort.Border = [Drawing.Color]::Empty; $chipSort.Margin = New-Object Windows.Forms.Padding(0)
+$chipFlow.Controls.AddRange(@($btnFilters, $chipGame, $chipPing, $pickMode.Button, $pickHost.Button, $btnCamp))
+$chipRight.Controls.Add($chipSort)
+$chipBar.Controls.Add($chipRight)
+$chipBar.Controls.Add($chipFlow)
+$chipFlow.BringToFront()
+$tips.SetToolTip($chipGame, (L "Modo de juego a buscar: versus, versus realista, versus supervivencia o búsqueda (scavenge)"))
+$tips.SetToolTip($pickMode.Button, (L "Qué se juega en el server: vanilla, competitivo (confogl) o ZoneMod"))
+$tips.SetToolTip($pickHost.Button, (L "Quién hostea: oficiales de Valve, servers dedicados de la comunidad o un jugador"))
+# Si la ventana es angosta, los chips muestran solo el valor ("Versus" en vez de "Modo Versus")
+# Si no entra, se esconden las claves de a una (de derecha a izquierda); si ni así entra, la fila pasa a dos líneas.
+function Update-ChipLayout {
+    if (-not $chipBar.IsHandleCreated -and $chipBar.ClientSize.Width -lt 100) { return }
+    $order = @($chipSort, $btnCamp, $pickHost.Button, $pickMode.Button, $chipPing, $chipGame)
+    foreach ($ch in $order + $btnFilters) { $ch.Compact = $false; $ch.PadX = 12; $ch.Fit() }
+    $avail = $chipBar.ClientSize.Width - $chipBar.Padding.Horizontal
+    $fits = {
+        $need = 0; foreach ($ch in @($chipFlow.Controls)) { if ($ch.Visible) { $need += $ch.Width + $ch.Margin.Right } }
+        return ($need + $chipSort.Width + 8) -le $avail
+    }
+    $ok = & $fits
+    foreach ($ch in $order) { if ($ok) { break }; $ch.Compact = $true; $ch.Fit(); $ok = & $fits }
+    # Último intento antes de partir la fila: chips más ajustados
+    if (-not $ok) { foreach ($ch in $order + $btnFilters) { $ch.PadX = 9; $ch.Fit() }; $ok = & $fits }
+    $chipFlow.WrapContents = -not $ok
+    $chipFlow.PerformLayout()
+    $wrapped = @($chipFlow.Controls | Where-Object { $_.Visible -and $_.Top -gt 10 }).Count -gt 0
+    $chipBar.Height = if ($wrapped) { 90 } else { 50 }
+}
+$chipBar.add_Resize({ Update-ChipLayout })
+
+# Ping máximo: valores rápidos o uno escrito a mano. Cambiarlo vuelve a buscar (el ping se mide al buscar).
+$menuPing = New-Object Windows.Forms.ContextMenuStrip
+$menuPing.ShowCheckMargin = $true; $menuPing.ShowImageMargin = $false
+$pingItems = @{}
+foreach ($pv in 60, 100, 150, 200, 400) {
+    $pi = New-Object Windows.Forms.ToolStripMenuItem($(if ($pv -ge 400) { (L "Sin límite") } else { ((L "{0} ms") -f $pv) }))
+    $pi.Tag = $pv
+    $pi.add_Click({ Set-MaxPing ([int]$this.Tag) })
+    [void]$menuPing.Items.Add($pi)
+    $pingItems[$pv] = $pi
+}
+[void]$menuPing.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
+$pingLabel = New-Object Windows.Forms.ToolStripLabel((L "Otro (20 a 400 ms), y Enter:"))
+$pingLabel.ForeColor = $C.Dim
+$pingBox = New-Object Windows.Forms.ToolStripTextBox
+$pingBox.BackColor = $C.Input; $pingBox.ForeColor = $C.Text; $pingBox.BorderStyle = 'FixedSingle'; $pingBox.Width = 70
+$pingBox.MaxLength = 3
+$pingBox.add_KeyDown({
+        if ($_.KeyCode -ne 'Enter') { return }
+        $_.SuppressKeyPress = $true
+        $v = 0
+        if ([int]::TryParse(($pingBox.Text -replace '[^0-9]'), [ref]$v) -and $v -gt 0) { $menuPing.Close(); Set-MaxPing ([math]::Min(400, [math]::Max(20, $v))) }
+    })
+[void]$menuPing.Items.AddRange([Windows.Forms.ToolStripItem[]]@($pingLabel, $pingBox))
+# El campo no toma el foco al abrir: con el foco adentro, el menú deja de resaltar las opciones al pasar el mouse
+$menuPing.add_Opened({ $pingBox.Text = [string][int]$numPing.Value })
+$pingBox.add_Enter({ $pingBox.SelectAll() })
+function Update-PingChip {
+    $v = [int]$numPing.Value
+    $chipPing.Value = if ($v -ge 400) { (L "Sin límite") } else { ((L "{0} ms") -f $v) }
+    $chipPing.Fit()
+    foreach ($k in $pingItems.Keys) { $pingItems[$k].Checked = $k -eq $v }
+}
+function Set-MaxPing([int]$v) {
+    if ($v -eq [int]$numPing.Value) { return }
+    $numPing.Value = $v
+    Update-PingChip; Update-ChipLayout
+    Write-AppLog "Ping máximo: $v"
+    if ($btnSearch.Enabled -and $script:view -eq 'servers') { $btnSearch.PerformClick() }
+}
+$chipPing.add_Click({ Show-ChipMenu $chipPing $menuPing })
+Update-PingChip
+
+# Ordenar: más seguros (lo de siempre), ideales, menor ping o más lugares libres.
+# "Ideales" sigue atado a $chkIdeal (de eso depende el cartel "JUSTO PARA USTEDES").
+$script:sortMode = if ($settings.SortMode -in 'safe', 'ideal', 'ping', 'free') { [string]$settings.SortMode } elseif ($chkIdeal.Checked) { 'ideal' } else { 'safe' }
+$chkIdeal.Checked = $script:sortMode -eq 'ideal'
+$sortNames = [ordered]@{ safe = (L "Más seguros primero"); ideal = (L "Ideales primero"); ping = (L "Menor ping"); free = (L "Más lugares libres") }
+$sortShort = @{ safe = (L "Más seguros"); ideal = (L "Ideales primero"); ping = (L "Menor ping"); free = (L "Más lugares") }
+$sortTips = @{
+    safe  = (L "Primero donde seguro quedan en el mismo equipo, después por ping.")
+    ideal = (L "(Experimental) Primero los de poco ping y justo los lugares que necesitan (al entrar ustedes se llena la partida).`nLos 'seguros' siguen pesando.")
+    ping  = (L "Del ping más bajo al más alto, sin mirar nada más.")
+    free  = (L "Primero los que tienen más lugares libres (después, por ping).")
+}
+$menuSort = New-Object Windows.Forms.ContextMenuStrip
+$menuSort.ShowCheckMargin = $true; $menuSort.ShowImageMargin = $false
+$sortItems = @{}
+foreach ($k in $sortNames.Keys) {
+    $it = New-Object Windows.Forms.ToolStripMenuItem($sortNames[$k])
+    $it.Tag = $k; $it.ToolTipText = $sortTips[$k]
+    $it.add_Click({ Set-SortMode ([string]$this.Tag) })
+    [void]$menuSort.Items.Add($it)
+    $sortItems[$k] = $it
+}
+function Get-SortedRows($rows) {
+    switch ($script:sortMode) {
+        'ideal' { return @(Get-IdealOrder $rows ([int]$numParty.Value)) }
+        'ping' { return @($rows | Sort-Object { if ($null -eq $_.Ping) { 9999 } else { [int]$_.Ping } }) }
+        'free' { return @($rows | Sort-Object { - ([int]$_.Max - [int]$_.Humans) }, { if ($null -eq $_.Ping) { 9999 } else { [int]$_.Ping } }) }
+        default { return @(Sort-ServerRows $rows) }
+    }
+}
+function Set-SortMode([string]$m) {
+    if ($m -eq $script:sortMode) { return }
+    $script:sortMode = $m
+    Update-SortChip
+    Write-AppLog "Orden: $m"
+    $want = $m -eq 'ideal'
+    if ($chkIdeal.Checked -ne $want) { $chkIdeal.Checked = $want }   # eso ya redibuja la lista
+    else { Show-Rows }
+}
+function Update-SortChip {
+    $chipSort.Value = $sortShort[$script:sortMode]
+    $chipSort.Fit()
+    foreach ($k in $sortItems.Keys) { $sortItems[$k].Checked = $k -eq $script:sortMode }
+}
+$chipSort.add_Click({ Show-ChipMenu $chipSort $menuSort })
+Update-SortChip
+
+# ---- Panel "Filtros": interruptores para lo que casi no se cambia ----
+$filterPanel = New-Object Windows.Forms.FlowLayoutPanel
+$filterPanel.Dock = 'Top'; $filterPanel.Height = 74; $filterPanel.BackColor = RGB 23 22 21
+$filterPanel.Padding = New-Object Windows.Forms.Padding(16, 10, 16, 0); $filterPanel.WrapContents = $false
+$filterPanel.Visible = $false
+$script:filtersOpen = $false
+function New-SwitchOption([string]$label, [string]$desc, $chk, [scriptblock]$after) {
+    $tile = New-Object L4dToggleTile
+    $tile.Title = $label; $tile.Desc = $desc; $tile.TitleFont = $F.Body; $tile.DescFont = $F.Small
+    $tile.On = $chk.Checked
+    $tile.Fill = $C.Card; $tile.Hover = $C.CardHi; $tile.FillOn = RGB 58 21 21; $tile.Line = RGB 66 62 57
+    $tile.Accent = $C.Accent; $tile.Box = RGB 107 101 93; $tile.TextColor = $C.Text; $tile.DimColor = $C.Dim
+    $tile.Margin = New-Object Windows.Forms.Padding(0, 0, 10, 0)
+    $tile.Fit()
+    $tile.Tag = @{ Chk = $chk; After = $after }
+    $tile.add_Toggled({ $this.Tag.Chk.Checked = $this.On; Update-FiltersChip; if ($this.Tag.After) { & $this.Tag.After } })
+    return $tile
+}
+$optBig = New-SwitchOption (L "Servers de más de 8") (L "Partidas 5v5 o más grandes") $chkBig { if ($btnSearch.Enabled) { $btnSearch.PerformClick() } }
+$optFriends = New-SwitchOption (L "Servers solo de amigos") (L "Oficiales sin sala pública") $chkFriendsOnly $null
+$optMutation = New-SwitchOption (L "Mutaciones") (L "Realismo, Taaannnkk! y otros") $chkMutation $null
+$filterPanel.Controls.AddRange(@($optBig, $optFriends, $optMutation))
+$tips.SetToolTip($optBig, (L "Partidas de 5 contra 5 o más grandes. Cambiarlo vuelve a buscar."))
+$tips.SetToolTip($optFriends, (L "Partidas en servers oficiales sin sala pública: casi siempre son de 'solo amigos' o privadas.`nSi entrás directo, el juego te mete igual en una partida de solo amigos."))
+$tips.SetToolTip($optMutation, (L "Servers versus con mutaciones u otro modo (realismo, Taaannnkk!, etc.)."))
+# Los tres recuadros se reparten el ancho
+function Update-FilterTiles {
+    $w = [int][math]::Floor(($filterPanel.ClientSize.Width - $filterPanel.Padding.Horizontal - 20) / 3)
+    if ($w -lt 80) { return }
+    foreach ($o in $optBig, $optFriends, $optMutation) { $o.Width = $w }
+    $optMutation.Margin = New-Object Windows.Forms.Padding(0)
+}
+$filterPanel.add_Resize({ Update-FilterTiles })
+$filterPanel.add_VisibleChanged({ if ($filterPanel.Visible) { Update-FilterTiles } })
+function Update-FiltersChip {
+    $n = @($chkBig, $chkFriendsOnly, $chkMutation | Where-Object { $_.Checked }).Count
+    $btnFilters.Value = Get-UiText $(if ($n) { ((L "Filtros ({0})") -f $n) } else { (L "Filtros") })
+    $btnFilters.Active = $script:filtersOpen
+    $btnFilters.Fit()
+}
+$btnFilters.add_Click({
+        $script:filtersOpen = -not $script:filtersOpen
+        $filterPanel.Visible = $script:filtersOpen -and $script:view -eq 'servers'
+        Update-FiltersChip
+    })
+$tips.SetToolTip($btnFilters, (L "Más opciones: servers grandes, solo amigos y mutaciones"))
+Update-FiltersChip
+if ($Screenshot -and $env:L4D2_SHOT_FILTERS) { $script:filtersOpen = $true; $filterPanel.Visible = $true; Update-FiltersChip }   # pruebas: captura con el panel abierto
+
 
 # Opciones viejas que ya no se muestran (se guardan igual en la config)
 $chkShare = New-Object Windows.Forms.CheckBox
@@ -770,23 +1515,20 @@ $groupMembers.AutoSize = $true; $groupMembers.WrapContents = $false; $groupMembe
 $groupMembers.Margin = New-Object Windows.Forms.Padding(0)
 $groupHint = New-Text '' $F.Small $C.Dim
 $groupHint.Margin = New-Object Windows.Forms.Padding(10, 9, 0, 0)
-$lblGroup = New-Text (Get-UiText 'Tu grupo') $F.H $C.Text
+$lblGroup = New-Text (Get-UiText (L "Tu grupo")) $F.H $C.Text
 $lblGroup.Margin = New-Object Windows.Forms.Padding(0, 4, 12, 0)
 $groupLeft.Controls.AddRange(@($lblGroup, $groupMembers, $groupHint))
 
-$btnJoinFriend = New-FlatButton (Get-UiText 'Unirse a un amigo  ▾') $C.Accent $C.AccentHi 190 32
+$btnJoinFriend = New-FlatButton (Get-UiText (L "Unirse a un amigo  ▾")) $C.Accent $C.AccentHi 190 32
 $btnJoinFriend.Margin = New-Object Windows.Forms.Padding(8, 0, 0, 0)
-$tips.SetToolTip($btnJoinFriend, 'Elegí un amigo y entrás a su grupo: la app te lleva a su server o sala cada vez que se mueve.')
+$tips.SetToolTip($btnJoinFriend, (L "Elegí un amigo y entrás a su grupo: la app te lleva a su server o sala cada vez que se mueve."))
 $menuFriends = New-Object Windows.Forms.ContextMenuStrip
 $menuFriends.ShowImageMargin = $true; $menuFriends.ImageScalingSize = New-Object Drawing.Size(24, 24)
-$btnPause = New-FlatButton (Get-UiText 'Pausar') $C.CardHi (RGB 74 70 65) 120 32
+$btnPause = New-FlatButton (Get-UiText (L "Pausar")) $C.CardHi (RGB 74 70 65) 120 32
 $btnPause.Font = $F.Chip; $btnPause.Margin = New-Object Windows.Forms.Padding(8, 0, 0, 0); $btnPause.Visible = $false
-$btnFollowKey = New-FlatButton 'F5' $C.CardHi (RGB 74 70 65) 44 32
-$btnFollowKey.Font = $F.Chip; $btnFollowKey.Margin = New-Object Windows.Forms.Padding(2, 0, 0, 0); $btnFollowKey.Visible = $false
-$tips.SetToolTip($btnFollowKey, 'Tecla para pausar/reanudar el seguimiento, también desde el juego. Clic para cambiarla.')
-$btnLeave = New-FlatButton (Get-UiText 'Salir') $C.CardHi (RGB 74 70 65) 80 32
+$btnLeave = New-FlatButton (Get-UiText (L "Salir")) $C.CardHi (RGB 74 70 65) 80 32
 $btnLeave.Font = $F.Chip; $btnLeave.Margin = New-Object Windows.Forms.Padding(8, 0, 0, 0); $btnLeave.Visible = $false
-$groupRight.Controls.AddRange(@($btnPause, $btnFollowKey, $btnLeave, $btnJoinFriend))
+$groupRight.Controls.AddRange(@($btnPause, $btnLeave, $btnJoinFriend))
 $groupBar.Controls.Add($groupRight)
 $groupBar.Controls.Add($groupLeft)
 $groupLeft.BringToFront()   # el Fill se acomoda despues del de la derecha
@@ -804,10 +1546,10 @@ $list.GetType().GetProperty('DoubleBuffered', [Reflection.BindingFlags]'NonPubli
 # Barra de estado
 $statusBar = New-Object Windows.Forms.Panel
 $statusBar.Dock = 'Bottom'; $statusBar.Height = 30; $statusBar.BackColor = $C.Panel
-$status = New-Text 'Elegí cuántos son y tocá Buscar.' $F.Small $C.Dim
+$status = New-Text (L "Elegí cuántos son y tocá Buscar.") $F.Small $C.Dim
 $status.Location = New-Object Drawing.Point(16, 7)
 $statusBar.Controls.Add($status)
-$btnRestart = New-FlatButton 'Reiniciar' $C.Accent $C.AccentHi 220 24
+$btnRestart = New-FlatButton (L "Reiniciar") $C.Accent $C.AccentHi 220 24
 $btnRestart.Font = $F.Small; $btnRestart.Anchor = 'Top, Right'; $btnRestart.Visible = $false
 $btnRestart.Location = New-Object Drawing.Point(($form.ClientSize.Width - 236), 3)
 $statusBar.Width = $form.ClientSize.Width
@@ -817,8 +1559,8 @@ $form.Controls.Add($list)
 $form.Controls.Add($statusBar)
 $form.Controls.Add($wherePanel)
 $form.Controls.Add($groupBar)
-$form.Controls.Add($modeBar)
-$form.Controls.Add($filters)
+$form.Controls.Add($filterPanel)
+$form.Controls.Add($chipBar)
 $form.Controls.Add($header)
 
 # ---------------- tarjetas ----------------
@@ -886,7 +1628,9 @@ function New-Card($r) {
     $strip.BackColor = $statusColor; $strip.Location = New-Object Drawing.Point(0, 0); $strip.Size = New-Object Drawing.Size(4, $H)
 
     $pic = New-Object Windows.Forms.PictureBox
-    $pic.Location = New-Object Drawing.Point(4, 0); $pic.Size = New-Object Drawing.Size(240, $H)
+    # Con la ventana angosta la imagen se achica, así el nombre del mapa entra entero
+    $picW = if ($W -lt 820) { 140 } else { 240 }
+    $pic.Location = New-Object Drawing.Point(4, 0); $pic.Size = New-Object Drawing.Size($picW, $H)
     $pic.SizeMode = 'Normal'; $pic.BackColor = $C.Card
     $img = $null
     if ($r.Campaign -eq 'custom') {
@@ -895,18 +1639,18 @@ function New-Card($r) {
         if (-not $img) { $img = Get-MapImage $r.Mapa }
         if (-not $img) { $img = Get-MapImage 'addon' }   # imagen generica de "addon" del juego, mejor que negro
     } else { $img = Get-MapImage $r.Mapa }
-    if ($img) { $pic.Image = Get-CardThumb $img 240 $H }
+    if ($img) { $pic.Image = Get-CardThumb $img $picW $H }
     else {
         $noimg = New-Text $r.Mapa $F.Small $C.Dim
         $noimg.AutoSize = $false; $noimg.Dock = 'Fill'; $noimg.TextAlign = 'MiddleCenter'
         $pic.Controls.Add($noimg)
     }
 
-    $x = 262; $rightW = 320   # botones + contador de lugares
+    $x = $picW + 22; $rightW = 320   # botones + contador de lugares
     $isLobby = $r.Kind -eq 'lobby'
     $link = if ($r.Link) { $r.Link } else { "steam://connect/$($r.Addr)" }
     # Mapa custom: buscar su campaña de la Workshop (imagen y nombre)
-    $wsId = ''; $titleText = if ($r.Title) { $r.Title } else { Get-MapTitle $r.Mapa }
+    $wsId = ''; $titleText = if ($r.Title) { Convert-FinderText $r.Title } else { Get-MapTitle $r.Mapa }
     if ($r.Campaign -eq 'custom') {
         $wsId = if ($r.WorkshopId) { $r.WorkshopId } else { Get-CustomWorkshopId $script:customIx $r.Mapa }
         if ($wsId) {
@@ -927,30 +1671,30 @@ function New-Card($r) {
     $chips.Location = New-Object Drawing.Point($x, 68); $chips.Size = New-Object Drawing.Size(($W - $x - $rightW - 10), 22)
     $chips.Anchor = 'Top, Left, Right'
     $isMarked = $r.Kind -ne 'lobby' -and $script:marked.Contains([string]$r.Addr)
-    if ($isMarked) { $chips.Controls.Add((New-Chip 'MARCADO' $C.Text $C.Bg)) }
-    if ($r.Kind -ne 'lobby' -and $script:favs.Contains([string]$r.Addr)) { $chips.Controls.Add((New-Chip 'FAVORITO' $C.Amber $C.Bg)) }
-    $chips.Controls.Add((New-Chip $r.Estado.ToUpper() $statusColor $C.Bg))
+    if ($isMarked) { $chips.Controls.Add((New-Chip (L "MARCADO") $C.Text $C.Bg)) }
+    if ($r.Kind -ne 'lobby' -and $script:favs.Contains([string]$r.Addr)) { $chips.Controls.Add((New-Chip (L "FAVORITO") $C.Amber $C.Bg)) }
+    $chips.Controls.Add((New-Chip (L $r.Estado).ToUpper() $statusColor $C.Bg))
 
-    if ($chkIdeal.Checked -and ([int]$r.Max - [int]$r.Humans) -eq [math]::Max(1, [int]$numParty.Value)) { $chips.Controls.Add((New-Chip 'JUSTO PARA USTEDES' $C.Green $C.Bg)) }
+    if ($chkIdeal.Checked -and ([int]$r.Max - [int]$r.Humans) -eq [math]::Max(1, [int]$numParty.Value)) { $chips.Controls.Add((New-Chip (L "JUSTO PARA USTEDES") $C.Green $C.Bg)) }
     if ($r.Config) { $chips.Controls.Add((New-Chip $r.Config.ToUpper() $C.Blue $C.Bg)) }
-    elseif ($r.Competitive) { $chips.Controls.Add((New-Chip 'COMPETITIVO' $C.Blue $C.Bg)) }
-    if ($r.Premade) { $chips.Controls.Add((New-Chip "GRUPO ARMADO ($($r.Premade))" $C.CardHi $C.Orange)) }
+    elseif ($r.Competitive) { $chips.Controls.Add((New-Chip (L "COMPETITIVO") $C.Blue $C.Bg)) }
+    if ($r.Premade) { $chips.Controls.Add((New-Chip ((L "GRUPO ARMADO ({0})") -f $($r.Premade)) $C.CardHi $C.Orange)) }
     # Estuviste en este server hace poco (para no volver a entrar sin darte cuenta)
     if ($r.Kind -ne 'lobby') {
         $ago = Get-RecentAgo $r.Addr
         if ($ago) { $chips.Controls.Add((New-Chip $ago.Text $C.CardHi $(if ($ago.Minutes -lt 30) { $C.Orange } else { $C.Dim }))) }
     }
-    if ($r.Idle) { $chips.Controls.Add((New-Chip 'SIN PARTIDA (ESPERAN GENTE)' $C.CardHi $C.Orange)) }
-    if ($isLobby) { $chips.Controls.Add((New-Chip 'SALA DE ESPERA' $C.Blue $C.Bg)) }
-    if ($isLobby -and $r.Server -eq 'listen') { $chips.Controls.Add((New-Chip 'HOST LOCAL' $C.CardHi $C.Amber)) }
-    if ($r.Custom -or (-not $isLobby -and $r.Campaign -eq 'custom')) { $chips.Controls.Add((New-Chip 'MAPA CUSTOM' $C.CardHi $C.Amber)) }
-    if ($r.Valve -and -not $isLobby) { $chips.Controls.Add((New-Chip 'OFICIAL VALVE' $C.CardHi $C.Dim)) }
-    if ($r.FriendsOnly) { $chips.Controls.Add((New-Chip 'SOLO AMIGOS?' $C.CardHi $C.Orange)) }
-    if ($r.Mutation) { $chips.Controls.Add((New-Chip 'MUTACIÓN' $C.CardHi $C.Amber)) }
-    if ($r.Max -gt 8) { $chips.Controls.Add((New-Chip "GRANDE ($($r.Max))" $C.CardHi $C.Amber)) }
+    if ($r.Idle) { $chips.Controls.Add((New-Chip (L "SIN PARTIDA (ESPERAN GENTE)") $C.CardHi $C.Orange)) }
+    if ($isLobby) { $chips.Controls.Add((New-Chip (L "SALA DE ESPERA") $C.Blue $C.Bg)) }
+    if ($isLobby -and $r.Server -eq 'listen') { $chips.Controls.Add((New-Chip (L "HOST LOCAL") $C.CardHi $C.Amber)) }
+    if ($r.Custom -or (-not $isLobby -and $r.Campaign -eq 'custom')) { $chips.Controls.Add((New-Chip (L "MAPA CUSTOM") $C.CardHi $C.Amber)) }
+    if ($r.Valve -and -not $isLobby) { $chips.Controls.Add((New-Chip (L "OFICIAL VALVE") $C.CardHi $C.Dim)) }
+    if ($r.FriendsOnly) { $chips.Controls.Add((New-Chip (L "SOLO AMIGOS?") $C.CardHi $C.Orange)) }
+    if ($r.Mutation) { $chips.Controls.Add((New-Chip (L "MUTACIÓN") $C.CardHi $C.Amber)) }
+    if ($r.Max -gt 8) { $chips.Controls.Add((New-Chip ((L "GRANDE ({0})") -f $($r.Max)) $C.CardHi $C.Amber)) }
 
     # La explicacion solo cuando dice algo que el contador no dice (cómo estarian repartidos)
-    $hintText = if ($r.Estado -ne 'Seguro') { $r.Hint } else { '' }
+    $hintText = if ($r.Estado -ne 'Seguro') { Convert-FinderText $r.Hint } else { '' }
     $hint = New-Text $hintText $F.Small $C.Dim
     $hint.AutoSize = $false; $hint.AutoEllipsis = $true
     $hint.Location = New-Object Drawing.Point($x, 94); $hint.Size = New-Object Drawing.Size(($W - $x - $rightW - 10), 20)
@@ -967,24 +1711,24 @@ function New-Card($r) {
     $pips = New-Object Windows.Forms.PictureBox
     $pips.Size = New-Object Drawing.Size(120, 12); $pips.Location = New-Object Drawing.Point($slotX, 62); $pips.Anchor = 'Top, Right'
     $pips.BackColor = $C.Card; $pips.Image = Get-SlotPips ([int]$r.Humans) ([int]$r.Max) $freeColor
-    $freeText = switch ($free) { 0 { 'Lleno' } 1 { 'Queda 1' } default { "Quedan $free" } }
+    $freeText = switch ($free) { 0 { (L "Lleno") } 1 { (L "Queda 1") } default { ((L "Quedan {0}") -f $free) } }
     $slotsSub = New-Text (Get-UiText $freeText) $F.SlotsSub $freeColor
     $slotsSub.AutoSize = $false; $slotsSub.TextAlign = 'MiddleCenter'
     $slotsSub.Size = New-Object Drawing.Size(120, 20); $slotsSub.Location = New-Object Drawing.Point($slotX, 80); $slotsSub.Anchor = 'Top, Right'
 
     # Los lobbies no tienen ping: Steam solo dice si estan en tu region o lejos
     $ping = if (-not $isLobby) { New-Text "$($r.Ping) ms" $F.Ping (Get-PingColor $r.Ping) }
-    elseif ($r.Near) { New-Text 'Tu región' $F.Btn $C.Green }
-    else { New-Text 'Otra región' $F.Btn $C.Orange }
+    elseif ($r.Near) { New-Text (L "Tu región") $F.Btn $C.Green }
+    else { New-Text (L "Otra región") $F.Btn $C.Orange }
     $ping.AutoSize = $false; $ping.TextAlign = 'MiddleRight'
     $ping.Size = New-Object Drawing.Size(160, 26); $ping.Location = New-Object Drawing.Point(($W - 176), 8)
     $ping.Anchor = 'Top, Right'
 
-    $join = New-FlatButton (Get-UiText 'Unirme') $C.Accent $C.AccentHi 160 34
+    $join = New-FlatButton (Get-UiText (L "Unirme")) $C.Accent $C.AccentHi 160 34
     $join.Location = New-Object Drawing.Point(($W - 176), 40); $join.Anchor = 'Top, Right'; $join.Tag = $link
     $join.add_Click({ Invoke-Join $this.Tag })
 
-    $copy = New-FlatButton (Get-UiText 'Copiar link') $C.CardHi (RGB 74 70 65) 160 28
+    $copy = New-FlatButton (Get-UiText (L "Copiar link")) $C.CardHi (RGB 74 70 65) 160 28
     $copy.Font = $F.Chip
     $copy.Location = New-Object Drawing.Point(($W - 176), 80); $copy.Anchor = 'Top, Right'; $copy.Tag = $link
     $copy.add_Click({ Copy-Link $this.Tag })
@@ -992,8 +1736,8 @@ function New-Card($r) {
     # pública. Si resulta de solo amigos o de un server falso, la tarjeta se va (salvo que esté marcada).
     if ($r.Pending) {
         foreach ($btn in $join, $copy) { $btn.Enabled = $false; $btn.BackColor = $C.CardHi; $btn.ForeColor = $C.Dim }
-        $join.Text = Get-UiText 'Verificando...'
-        $tips.SetToolTip($join, 'Revisando si esta partida oficial es pública (no de solo amigos). Tarda unos segundos. Tocá la tarjeta para marcarla y no perderla de vista.')
+        $join.Text = Get-UiText (L "Verificando...")
+        $tips.SetToolTip($join, (L "Revisando si esta partida oficial es pública (no de solo amigos). Tarda unos segundos. Tocá la tarjeta para marcarla y no perderla de vista."))
     }
 
     # Clic en la tarjeta (fuera de los botones): marcarla. Queda arriba de todo y sigue ahí cuando la lista
@@ -1006,7 +1750,7 @@ function New-Card($r) {
                 if ($e.Button -eq 'Left') { Request-Mark ([string]$s.Tag.Addr) }
                 elseif ($e.Button -eq 'Right') { Show-CardMenu $s $e.Location }
             })
-        $tips.SetToolTip($card, "$(if ($isMarked) { 'Marcado. Clic para desmarcarlo.' } else { 'Clic para marcarlo: queda arriba de la lista y no se pierde cuando se actualiza.' })  Clic derecho: favoritos.")
+        $tips.SetToolTip($card, ((L $(if ($isMarked) { 'Marcado. Clic para desmarcarlo.' } else { 'Clic para marcarlo: queda arriba de la lista y no se pierde cuando se actualiza.' })) + '  ' + (L 'Clic derecho: favoritos.')))
     }
 
     $card.Controls.AddRange(@($strip, $pic, $t, $name, $chips, $hint, $slots, $pips, $slotsSub, $ping, $join, $copy))
@@ -1041,8 +1785,8 @@ function Save-Favorites {
 }
 $menuCard = New-Object Windows.Forms.ContextMenuStrip
 $menuCard.ShowImageMargin = $false
-$itemFav = New-Object Windows.Forms.ToolStripMenuItem('Agregar a favoritos')
-$itemMark = New-Object Windows.Forms.ToolStripMenuItem('Marcar')
+$itemFav = New-Object Windows.Forms.ToolStripMenuItem((L "Agregar a favoritos"))
+$itemMark = New-Object Windows.Forms.ToolStripMenuItem((L "Marcar"))
 [void]$menuCard.Items.AddRange(@($itemFav, $itemMark))
 $itemFav.add_Click({
         $r = $menuCard.Tag; if (-not $r) { return }
@@ -1058,11 +1802,11 @@ function Show-CardMenu($card, $pt) {
     $menuCard.Tag = $r
     $a = [string]$r.Addr
     if ($r.Valve) {
-        $itemFav.Text = 'Favoritos: no sirve en oficiales (cambian de puerto)'; $itemFav.Enabled = $false
+        $itemFav.Text = (L "Favoritos: no sirve en oficiales (cambian de puerto)"); $itemFav.Enabled = $false
     } else {
-        $itemFav.Text = if ($script:favs.Contains($a)) { 'Quitar de favoritos' } else { 'Agregar a favoritos' }; $itemFav.Enabled = $true
+        $itemFav.Text = if ($script:favs.Contains($a)) { (L "Quitar de favoritos") } else { (L "Agregar a favoritos") }; $itemFav.Enabled = $true
     }
-    $itemMark.Text = if ($script:marked.Contains($a)) { 'Desmarcar' } else { 'Marcar' }
+    $itemMark.Text = if ($script:marked.Contains($a)) { (L "Desmarcar") } else { (L "Marcar") }
     $menuCard.Show($card, $pt)
 }
 # El clic se atiende un instante después: la tarjeta tocada se reemplaza, y borrarla dentro de su propio
@@ -1207,7 +1951,7 @@ $spinPanel = New-Object Windows.Forms.FlowLayoutPanel
 $spinPanel.FlowDirection = 'TopDown'; $spinPanel.WrapContents = $false; $spinPanel.AutoSize = $true; $spinPanel.BackColor = $C.Bg
 $spinPic = New-Object Windows.Forms.PictureBox
 $spinPic.Size = New-Object Drawing.Size(64, 64); $spinPic.SizeMode = 'Zoom'; $spinPic.BackColor = $C.Bg
-$spinText = New-Text 'Buscando...' $F.Body $C.Dim
+$spinText = New-Text (L "Buscando...") $F.Body $C.Dim
 $spinText.Margin = New-Object Windows.Forms.Padding(0, 10, 0, 0)
 $spinPanel.Controls.AddRange(@($spinPic, $spinText))
 $script:spinFrames = @(Get-SpinnerFrames); $script:spinIdx = 0
@@ -1243,11 +1987,12 @@ function Get-SelectedCampaigns { return @($campItems.Values | Where-Object { $_.
 function Update-CampButton {
     $sel = @(Get-SelectedCampaigns)
     $itemAll.Checked = ($sel.Count -eq 0)
-    $btnCamp.Text = switch ($sel.Count) {
-        0 { 'Todas  ▾' }
-        1 { "$($campItems[$sel[0]].Text)  ▾" }
-        default { "$($sel.Count) campañas  ▾" }
+    $btnCamp.Value = switch ($sel.Count) {
+        0 { (L "Todas") }
+        1 { $campItems[$sel[0]].Text }
+        default { "$($sel.Count) elegidas" }
     }
+    $btnCamp.Fit(); Update-ChipLayout
 }
 
 # Quien hostea: las salas lo dicen (official/dedicated/listen); en la lista de Steam solo hay servers
@@ -1270,8 +2015,9 @@ function Get-Picked($pick) { return @($pick.Items.Values | Where-Object { $_.Che
 function Update-PickButton($pick) {
     $sel = @(Get-Picked $pick)
     $pick.All.Checked = ($sel.Count -eq 0)
-    $pick.Button.Text = if ($sel.Count -eq 0 -or $sel.Count -eq $pick.Items.Count) { 'Todos  ▾' }
-    else { (($sel | ForEach-Object { $pick.Items[$_].Text }) -join ' + ') + '  ▾' }
+    $pick.Button.Value = if ($sel.Count -eq 0 -or $sel.Count -eq $pick.Items.Count) { (L "Todos") }
+    else { ($sel | ForEach-Object { $pick.Items[$_].Text }) -join ' + ' }
+    $pick.Button.Fit(); Update-ChipLayout
 }
 
 function Test-ServerType($r, $modes, $hosts) {
@@ -1368,7 +2114,7 @@ function Add-LiveRows {
         if ($added) {
             # Cada tarjeta a su lugar según el orden de la lista (las marcadas arriba)
             $shown = @($script:liveRows | Where-Object { $script:liveCards[$_.Addr] -and -not $script:liveCards[$_.Addr].IsDisposed })
-            $ordered = if ($chkIdeal.Checked) { Get-IdealOrder $shown ([int]$numParty.Value) } else { Sort-ServerRows $shown }
+            $ordered = Get-SortedRows $shown
             $ordered = Select-MarkedFirst $ordered
             $i = 0
             foreach ($r in $ordered) { $list.Controls.SetChildIndex($script:liveCards[$r.Addr], $i); $i++ }
@@ -1382,7 +2128,7 @@ function Show-RowsCore {
     $modes = @(Get-Picked $pickMode); $hosts = @(Get-Picked $pickHost)
     $showFriendsOnly = $chkFriendsOnly.Checked; $showMutation = $chkMutation.Checked
     $rows = @($all | Where-Object { Test-RowShown $_ $sel $modes $hosts })
-    if ($chkIdeal.Checked) { $rows = @(Get-IdealOrder $rows ([int]$numParty.Value)) }
+    if ($script:sortMode -ne 'safe') { $rows = @(Get-SortedRows $rows) }   # "más seguros" es el orden en que ya vienen
     if (-not $lobbies) { $rows = Select-MarkedFirst $rows }
     Clear-List
     $list.SuspendLayout()
@@ -1391,41 +2137,49 @@ function Show-RowsCore {
     $list.ResumeLayout()
     Request-WorkshopImages
     if ($all.Count -eq 0 -or ($script:game -ne 'versus' -and $rows.Count -eq 0)) {
-        $gm = $gameModes[$script:game]
+        $gm = L $gameModes[$script:game]
         if ($script:game -ne 'versus') {
-            Show-Message "No hay $(if ($lobbies) { 'salas de espera' } else { 'partidas' }) de $($gm.ToLower()) con lugar para ustedes ahora. Se juega mucho menos que el versus: mirá también en $(if ($lobbies) { 'Partidas en curso' } else { 'Salas de espera' }) o probá en un rato."
+            Show-Message $(if ($lobbies) { (L 'No hay salas de espera de {0} con lugar para ustedes ahora. Se juega mucho menos que el versus: mirá también en Partidas en curso o probá en un rato.') -f $gm.ToLower() } else { (L 'No hay partidas de {0} con lugar para ustedes ahora. Se juega mucho menos que el versus: mirá también en Salas de espera o probá en un rato.') -f $gm.ToLower() })
         } else {
-            Show-Message $(if ($lobbies) { 'No hay salas de espera de versus con lugar para ustedes ahora. Probá de nuevo en un rato.' }
-                else { 'No hay servers con lugar. Probá subir el ping máximo o buscar de nuevo en un rato.' })
+            Show-Message $(if ($lobbies) { (L "No hay salas de espera de versus con lugar para ustedes ahora. Probá de nuevo en un rato.") }
+                else { (L "No hay servers con lugar. Probá subir el ping máximo o buscar de nuevo en un rato.") })
         }
     } elseif ($rows.Count -eq 0) {
         $onlyComp = $modes.Count -and $modes -notcontains 'vanilla'
         $wantsRare = ($sel -contains 'custom') -or $onlyComp
         if ($lobbies -and $onlyComp) {
-            Show-Message 'Las salas de espera son partidas comunes del juego: no hay ZoneMod ni competitivos. Para eso mirá "Partidas en curso".'
+            Show-Message (L "Las salas de espera son partidas comunes del juego: no hay ZoneMod ni competitivos. Para eso mirá `"Partidas en curso`".")
         } elseif (-not $lobbies -and $hosts.Count -eq 1 -and $hosts[0] -eq 'listen') {
-            Show-Message 'Las partidas en curso de la lista de Steam son todas de servers dedicados. Las que hostea un jugador aparecen en "Salas de espera".'
+            Show-Message (L "Las partidas en curso de la lista de Steam son todas de servers dedicados. Las que hostea un jugador aparecen en `"Salas de espera`".")
         } elseif (-not $lobbies -and $wantsRare -and $numPing.Value -lt 200) {
-            Show-Message 'Nada con estos filtros. Casi todos los servers ZoneMod y de mapas custom están en EE.UU. (150-190 ms): subí el ping máximo a 200 y tocá Buscar.'
-        } else { Show-Message 'Nada coincide con estos filtros ahora. Probá con otra campaña, modo o tipo de server.' }
+            Show-Message (L "Nada con estos filtros. Casi todos los servers ZoneMod y de mapas custom están en EE.UU. (150-190 ms): subí el ping máximo a 200 y tocá Buscar.")
+        } else { Show-Message (L "Nada coincide con estos filtros ahora. Probá con otra campaña, modo o tipo de server.") }
     }
     $seguros = @($rows | Where-Object { $_.Rank -eq 0 }).Count
-    $what = if ($lobbies) { 'salas de espera' } else { 'servers' }
+    $what = if ($lobbies) { (L "salas de espera") } else { 'servers' }
     $hidden = @($all | Where-Object { ($_.FriendsOnly -and -not $showFriendsOnly) -or ($_.Mutation -and -not $showMutation) }).Count
-    $hiddenTxt = if ($hidden) { "  $hidden ocultos (solo amigos / mutaciones)." } else { '' }
-    $status.Text = "Mostrando $($rows.Count) de $($all.Count) $what ($seguros seguros).$hiddenTxt  Última búsqueda: $($script:times[$script:view])"
-    if (-not $lobbies -and $script:serverStats -and $script:serverStats.contestaron) { $status.Text = Get-ServerFunnelText $all $rows $showFriendsOnly $showMutation $seguros }
+    $hiddenTxt = if ($hidden) { ((L "  {0} ocultos (solo amigos / mutaciones).") -f $hidden) } else { '' }
+    $status.Text = ((L "Mostrando {0} de {1} {2} ({3} seguros).{4}  Última búsqueda: {5}") -f $($rows.Count), $($all.Count), $what, $seguros, $hiddenTxt, $($script:times[$script:view]))
+    $tab = if ($lobbies) { $btnViewLobbies } else { $btnViewServers }   # la pestaña muestra cuántos hay
+    $tab.Badge = [string]$rows.Count; Update-HeaderLayout
+    if (-not $lobbies -and $script:serverStats -and $script:serverStats.contestaron) {
+        # En la barra va el resumen; el detalle de lo que quedó afuera, al pasar el mouse
+        $full = Get-ServerFunnelText $all $rows $showFriendsOnly $showMutation $seguros
+        $parts = $full -split '  (?=Afuera:|Ocultos:|Filtered out:|Hidden:)'
+        $status.Text = $parts[0] + $(if ($parts.Count -gt 1) { '   ⓘ' })
+        $tips.SetToolTip($status, ($full -replace '  (?=Afuera:|Ocultos:|Filtered out:|Hidden:|\d)', "`n"))
+    }
     # Marcados que esta búsqueda ya no trajo (se llenaron, quedaron sin gente o dejaron de contestar)
     if (-not $lobbies -and $script:marked.Count) {
         $inList = @{}; foreach ($r in $all) { $inList[[string]$r.Addr] = $true }
         $gone = @($script:marked | Where-Object { -not $inList[$_] }).Count
-        if ($gone) { $status.Text = "$(if ($gone -eq 1) { '1 marcado ya no aparece (se llenó o se vació).' } else { "$gone marcados ya no aparecen (se llenaron o se vaciaron)." })  $($status.Text)" }
+        if ($gone) { $status.Text = $(if ($gone -eq 1) { L '1 marcado ya no aparece (se llenó o se vació).' } else { (L '{0} marcados ya no aparecen (se llenaron o se vaciaron).') -f $gone }) + '  ' + $status.Text }
     }
     # Favoritos que no están ahora (llenos, vacíos o apagados): se nombran, así sabés que se buscaron
     if (-not $lobbies -and $script:favs.Count -and $script:serverStats) {
         $inList = @{}; foreach ($r in $all) { $inList[[string]$r.Addr] = $true }
         $favOut = @($script:favs | Where-Object { -not $inList[$_] } | ForEach-Object { if ($script:favNames[$_]) { $script:favNames[$_] } else { $_ } })
-        if ($favOut.Count) { $status.Text = "Favoritos sin lugar ahora: $($favOut -join ', ').  $($status.Text)" }
+        if ($favOut.Count) { $status.Text = ((L "Favoritos sin lugar ahora: {0}.  {1}") -f $($favOut -join ', '), $($status.Text)) }
     }
     $tips.SetToolTip($status, $status.Text)   # completo al pasar el mouse, por si no entra
 }
@@ -1434,22 +2188,22 @@ function Show-RowsCore {
 function Get-ServerFunnelText($all, $rows, [bool]$showFriendsOnly, [bool]$showMutation, [int]$seguros) {
     $s = $script:serverStats
     # Base: servers versus con gente (los vacíos, de otro modo/juego o con contraseña no cuentan: no hay nada que cambiar)
-    $names = [ordered]@{ ping = "a más de $($s.maxping) ms"; lugar = 'sin lugar para ustedes'; grande = 'de más de 8' }
+    $names = [ordered]@{ ping = ((L "a más de {0} ms") -f $($s.maxping)); lugar = (L "sin lugar para ustedes"); grande = (L "de más de 8") }
     $base = $all.Count + @($names.Keys | ForEach-Object { [int]$s[$_] } | Measure-Object -Sum).Sum
     $out = @($names.Keys | Where-Object { [int]$s[$_] -gt 0 } | Sort-Object { - [int]$s[$_] } | ForEach-Object { "$([int]$s[$_]) $($names[$_])" })
     $fo = @($all | Where-Object { $_.FriendsOnly -and -not $showFriendsOnly }).Count
     $mu = @($all | Where-Object { $_.Mutation -and -not $showMutation -and -not ($_.FriendsOnly -and -not $showFriendsOnly) }).Count
     $byFilter = [math]::Max(0, $all.Count - $rows.Count - $fo - $mu)
     $hid = @()
-    if ($fo) { $hid += "$fo de solo amigos" }
-    if ($mu) { $hid += "$mu mutaciones" }
-    if ($byFilter) { $hid += "$byFilter por campaña / modo / server" }
-    $gm = if ($script:game -eq 'versus') { 'versus' } else { "de $($gameModes[$script:game].ToLower())" }
-    $txt = "Mostrando $($rows.Count) de $base servers $gm con gente ($seguros seguros)."
+    if ($fo) { $hid += ((L "{0} de solo amigos") -f $fo) }
+    if ($mu) { $hid += ((L "{0} mutaciones") -f $mu) }
+    if ($byFilter) { $hid += ((L "{0} por campaña / modo / server") -f $byFilter) }
+    $gm = if ($script:game -eq 'versus') { 'versus' } else { (L 'de {0}') -f (L $gameModes[$script:game]).ToLower() }
+    $txt = ((L "Mostrando {0} de {1} servers {2} con gente ({3} seguros).") -f $($rows.Count), $base, $gm, $seguros)
     # Versus realista / supervivencia: solo cuentan los oficiales con sala de ese modo (la base sería todo el versus)
-    if ($script:game -match '^mutation') { return "Mostrando $($rows.Count) partidas $gm ($seguros seguras): son oficiales de Valve con sala pública de ese modo.  $($script:times.servers)" }
-    if ($out.Count) { $txt += "  Afuera: $($out -join ', ')." }
-    if ($hid.Count) { $txt += "  Ocultos: $($hid -join ', ')." }
+    if ($script:game -match '^mutation') { return ((L "Mostrando {0} partidas {1} ({2} seguras): son oficiales de Valve con sala pública de ese modo.  {3}") -f $($rows.Count), $gm, $seguros, $($script:times.servers)) }
+    if ($out.Count) { $txt += (L '  Afuera: {0}.') -f ($out -join ', ') }
+    if ($hid.Count) { $txt += (L '  Ocultos: {0}.') -f ($hid -join ', ') }
     return "$txt  $($script:times.servers)"
 }
 
@@ -1459,7 +2213,7 @@ $script:cardCache = @{}
 function Get-CardKey([string]$v) {
     $id = { param($o) if ($null -eq $o) { 0 } else { [Runtime.CompilerServices.RuntimeHelpers]::GetHashCode($o) } }
     return @((& $id $script:results[$v]), ((Get-SelectedCampaigns) -join ','), ((Get-Picked $pickMode) -join ','),
-        ((Get-Picked $pickHost) -join ','), $chkFriendsOnly.Checked, $chkMutation.Checked, $chkIdeal.Checked, [int]$numParty.Value,
+        ((Get-Picked $pickHost) -join ','), $chkFriendsOnly.Checked, $chkMutation.Checked, $script:sortMode, [int]$numParty.Value,
         (& $id $script:imgCache), (Get-CardWidth), (@($script:marked) -join ','), (@($script:favs) -join ',')) -join '|'
 }
 function Remove-CardCache([string]$v) {
@@ -1472,17 +2226,12 @@ function Set-View([string]$v) { Invoke-Frozen { Set-ViewCore $v } }
 function Set-ViewCore([string]$v) {
     $prev = $script:view
     $script:view = $v
-    foreach ($b in $btnViewServers, $btnViewLobbies) {
-        $on = $b.Tag -eq $v
-        $b.BackColor = if ($on) { $C.CardHi } else { $C.Input }
-        $b.ForeColor = if ($on) { $C.Text } else { $C.Dim }
-        $b.FlatAppearance.BorderSize = if ($on) { 1 } else { 0 }
-        $b.FlatAppearance.BorderColor = $C.Accent
-    }
+    foreach ($b in $btnViewServers, $btnViewLobbies) { $b.Active = $b.Tag -eq $v; $b.Invalidate() }
     # Ping, servers grandes, solo amigos y mutaciones no aplican a las salas de espera (las listadas son
-    # siempre publicas y versus): ahi la fila no se muestra, en vez de verse apagada y gris.
-    $filters.Visible = $v -eq 'servers'
-    $subtitle.Text = if ($v -eq 'lobbies') { 'Left 4 Dead 2  ·  salas de espera con lugar para tu grupo' } else { 'Left 4 Dead 2  ·  servers con lugar para tu grupo' }
+    # siempre publicas y versus): ahi esos filtros no se muestran, en vez de verse apagados y grises.
+    $chipPing.Visible = $v -eq 'servers'; $btnFilters.Visible = $v -eq 'servers'
+    $filterPanel.Visible = $script:filtersOpen -and $v -eq 'servers'
+    Update-ChipLayout
 
     # Guardar las tarjetas de la pestaña que se deja (si no está buscando)
     $kept = @($list.Controls | Where-Object { $_ -ne $spinPanel })
@@ -1526,7 +2275,7 @@ $numParty.add_ValueChanged({ Update-PartyLabel; $partyTimer.Stop(); $partyTimer.
 $btnViewServers.add_Click({ if ($script:view -ne 'servers') { Set-View 'servers' } })
 $btnViewLobbies.add_Click({ if ($script:view -ne 'lobbies') { Set-View 'lobbies' } })
 
-$btnCamp.add_Click({ $menuCamp.Show($btnCamp, 0, $btnCamp.Height) })
+$btnCamp.add_Click({ Show-ChipMenu $btnCamp $menuCamp })
 $itemAll.add_Click({
         $script:bulkCheck = $true
         foreach ($it in $campItems.Values) { $it.Checked = $false }
@@ -1540,7 +2289,7 @@ $chkFriendsOnly.add_CheckedChanged({ Show-Rows })
 $chkMutation.add_CheckedChanged({ Show-Rows })
 $chkIdeal.add_CheckedChanged({ Show-Rows })
 foreach ($pick in $pickMode, $pickHost) {
-    $pick.Button.add_Click({ $this.Tag.Menu.Show($this, 0, $this.Height) })
+    $pick.Button.add_Click({ Show-ChipMenu $this $this.Tag.Menu })
     $pick.All.add_Click({
             $p = $this.Owner.Tag
             $p.Bulk = $true
@@ -1601,9 +2350,9 @@ function Invoke-Join([string]$link) {
     Send-GoSignal $link
     if (Show-Game) { $gameFront.Stop(); $gameFront.Start() }
     if ($link -like 'steam://joinlobby/*') {
-        $status.Text = 'Entrando a la sala...  Si "Compartir mi partida" está tildado, tus amigos que te siguen entran solos.'
+        $status.Text = (L "Entrando a la sala...  Si `"Compartir mi partida`" está tildado, tus amigos que te siguen entran solos.")
     } else {
-        $status.Text = "Entrando a $($link -replace '^steam://connect/')...  Si quedan en equipos distintos: ESC > Cambiar de equipo."
+        $status.Text = ((L "Entrando a {0}...  Si quedan en equipos distintos: ESC > Cambiar de equipo.") -f $($link -replace '^steam://connect/'))
     }
 }
 
@@ -1629,10 +2378,10 @@ function Send-GoSignal([string]$link) {
 $script:goSent = 0
 
 function Copy-Link([string]$link) {
-    $text = if ($link -like 'steam://connect/*') { $a = $link -replace '^steam://connect/'; "$link   (pegalo en Win+R)   o en la consola del juego: connect $a" }
-    else { "$link   (pegalo en Win+R con el juego abierto)" }
+    $text = if ($link -like 'steam://connect/*') { $a = $link -replace '^steam://connect/'; ((L "{0}   (pegalo en Win+R)   o en la consola del juego: connect {1}") -f $link, $a) }
+    else { ((L "{0}   (pegalo en Win+R con el juego abierto)") -f $link) }
     [Windows.Forms.Clipboard]::SetText($text)
-    $status.Text = 'Link copiado. Pegáselo a tus amigos (Discord/WhatsApp).'
+    $status.Text = (L "Link copiado. Pegáselo a tus amigos (Discord/WhatsApp).")
 }
 
 # Elegiste otro modo de juego: las listas de los dos modos ya no sirven. Se busca de nuevo en la pestaña
@@ -1647,30 +2396,30 @@ function Set-Game([string]$g) {
     $script:lobbyJson = $null
     Remove-CardCache 'servers'; Remove-CardCache 'lobbies'
     if ($btnSearch.Enabled) { $btnSearch.PerformClick() }
-    else { $status.Text = "Cambiaste a $($gameModes[$g]): busco de nuevo apenas termine esta búsqueda." }
+    else { $status.Text = ((L "Cambiaste a {0}: busco de nuevo apenas termine esta búsqueda.") -f (L $gameModes[$g])) }
 }
 
 function Stop-Searching {
     Hide-Spinner
     $form.Cursor = 'Default'
-    $btnSearch.Enabled = $true; $btnSearch.Text = (Get-UiText 'Buscar')
+    $btnSearch.Enabled = $true; $btnSearch.Text = (Get-UiText (L "Buscar"))
 }
 
 $btnSearch.add_Click({
-        $btnSearch.Enabled = $false; $btnSearch.Text = (Get-UiText 'Buscando...')
+        $btnSearch.Enabled = $false; $btnSearch.Text = (Get-UiText (L "Buscando..."))
         $script:searchedAt[$script:view] = Get-Date
         $form.Cursor = 'AppStarting'
         Clear-List
-        Show-Spinner $(if ($script:view -eq 'lobbies') { 'Buscando salas de espera...' } else { 'Buscando partidas en curso...' })
+        Show-Spinner $(if ($script:view -eq 'lobbies') { (L "Buscando salas de espera...") } else { (L "Buscando partidas en curso...") })
         if ($script:view -eq 'lobbies') {
             # Las salas se piden a Steam en un proceso aparte (en segundo plano: la ventana no se traba)
-            $status.Text = "Pidiéndole a Steam las salas de espera de $($gameModes[$script:game].ToLower())..."
+            $status.Text = ((L "Pidiéndole a Steam las salas de espera de {0}...") -f (L $gameModes[$script:game]).ToLower())
             $script:lobbyArgs = @{ Party = [int]$numParty.Value; HideValve = $false; Game = $script:game }   # el $done corre en otro alcance
             Start-Async 'lobbies' { param($p, $dir, $game) Get-LobbyJson $p $dir $game } @($script:lobbyArgs.Party, $here, $script:game) {
                 param($res, $err)
                 Stop-Searching
                 if ($script:lobbyArgs.Game -ne $script:game) { $btnSearch.PerformClick(); return }   # cambiaste de modo mientras buscaba
-                if ($err) { $status.Text = "Error: $err"; return }
+                if ($err) { $status.Text = "Error: $(Convert-FinderText ([string]$err))"; return }
                 $script:lobbyJson = [string](Get-First $res); $script:lobbyJsonParty = $script:lobbyArgs.Party
                 try { if (Update-CustomIndexFromLobbies $script:customIx $script:lobbyJson) { Save-CustomIndex $script:customIx $customFile } } catch {}
                 try { $script:results.lobbies = @(ConvertTo-LobbyRows $script:lobbyJson $script:lobbyArgs.Party $script:lobbyArgs.HideValve) }
@@ -1684,21 +2433,22 @@ $btnSearch.add_Click({
 
         # La busqueda corre en otro hilo: la ventana sigue respondiendo y abajo se ve el avance
         # Rows: las filas que la búsqueda va encontrando (la ventana las muestra a medida que llegan)
-        $script:searchState = [hashtable]::Synchronized(@{ Game = $script:game; Msg = 'Pidiendo la lista de servidores a Steam...'; Rows = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)); Stats = [hashtable]::Synchronized(@{}) })
+        $script:searchState = [hashtable]::Synchronized(@{ Game = $script:game; Msg = (L "Pidiendo la lista de servidores a Steam..."); Rows = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)); Stats = [hashtable]::Synchronized(@{}) })
         Reset-LiveRows
-        $status.Text = $script:searchState.Msg
+        $status.Text = Convert-FinderText $script:searchState.Msg
         Start-Async 'servers' {
-            param($finder, $p, $ping, $big, $valve, $state, $favs, $game, $useKey)
+            param($finder, $p, $ping, $big, $valve, $state, $favs, $game)
             $ErrorActionPreference = 'Stop'
             $here = Split-Path -Parent $finder
-            # Con la key apagada en el menú, buscar como alguien que no la tiene
-            $keyFile = Join-Path $here $(if ($useKey) { 'apikey.txt' } else { 'apikey-apagada-en-el-menu.txt' })
+            # La app busca igual para todos: solo con Steam (y la última lista buena), nunca con API key,
+            # aunque haya un apikey.txt en la carpeta. Este archivo no existe a propósito.
+            $keyFile = Join-Path $here 'sin-api-key.txt'
             # Cargar solo la parte de busqueda de finder.ps1 (sin abrir otra ventana)
             $src = [IO.File]::ReadAllText($finder)
             $a = $src.IndexOf('# >>> BUSQUEDA'); $b = $src.IndexOf('# <<< BUSQUEDA')
             . ([scriptblock]::Create($src.Substring($a, $b - $a)))
             Find-Servers $p $ping $big $valve { param($m) $state.Msg = $m } { param($rows) foreach ($x in $rows) { [void]$state.Rows.Add($x) } } $state.Stats $favs $game
-        } @((Join-Path $here 'finder.ps1'), [int]$numParty.Value, [int]$numPing.Value, [bool]$chkBig.Checked, $false, $script:searchState, [string[]]@($script:favs), $script:game, ($settings.UseApiKey -ne $false)) {
+        } @((Join-Path $here 'finder.ps1'), [int]$numParty.Value, [int]$numPing.Value, [bool]$chkBig.Checked, $false, $script:searchState, [string[]]@($script:favs), $script:game) {
             param($res, $err)
             Stop-Searching
             # Cambiaste de modo mientras buscaba: esta lista ya no sirve, se busca de nuevo
@@ -1707,7 +2457,7 @@ $btnSearch.add_Click({
             if ($err) {
                 if ($script:view -eq 'servers') { Clear-List }
                 Reset-LiveRows
-                $status.Text = "Error: $err"; return
+                $status.Text = "Error: $(Convert-FinderText ([string]$err))"; return
             }
             $script:results.servers = @($res | ForEach-Object { $_ })
             $script:serverStats = @{}; foreach ($k in @($script:searchState.Stats.Keys)) { $script:serverStats[$k] = $script:searchState.Stats[$k] }
@@ -1725,7 +2475,6 @@ $script:me = Get-MySteamId
 $script:followLobby = ''
 $script:joinedServer = ''   # ultimo server al que te llevó (no se borra al destildar)
 $script:pendingAction = ''; $script:pendingSince = Get-Date; $script:leaderState = ''; $script:leaderLobby = ''; $script:followedFor = ''; $script:myName = ''
-$script:followKeyName = 'F5'
 $script:lobbyJoinedAt = [datetime]::MinValue
 $script:shareState = ''
 $script:shareSentAt = [datetime]::MinValue
@@ -1750,11 +2499,11 @@ $script:avatarTried = @{}
 
 function Get-FriendName([string]$sid) {
     if (-not $sid) { return '?' }
-    if ($sid -eq $script:me) { return 'Vos' }
+    if ($sid -eq $script:me) { return (L "Vos") }
     $fr = $script:friendByHash[(Get-SidHash $sid)]
     if ($fr) { return $fr.Name }
     if ($script:friendNameById[$sid]) { return $script:friendNameById[$sid] }
-    return 'Amigo'
+    return (L "Amigo")
 }
 
 function Test-Following { return ([bool]$script:groupLeader -and -not $script:followPaused) }
@@ -1774,10 +2523,10 @@ function Get-MyPartyMap {
 
 function Update-FollowButtons {
     $inGroup = [bool]$script:groupLeader
-    $btnPause.Visible = $inGroup; $btnFollowKey.Visible = $inGroup; $btnLeave.Visible = $inGroup
-    $btnPause.Text = if ($script:followPaused) { Get-UiText 'Reanudar' } else { Get-UiText 'Pausar' }
+    $btnPause.Visible = $inGroup; $btnLeave.Visible = $inGroup
+    $btnPause.Text = if ($script:followPaused) { Get-UiText (L "Reanudar") } else { Get-UiText (L "Pausar") }
     $btnPause.BackColor = if ($script:followPaused) { $C.Accent } else { $C.CardHi }
-    $tips.SetToolTip($btnPause, $(if ($script:followPaused) { 'El seguimiento está en pausa: tocá para que te vuelva a llevar con el líder.' } else { 'Dejar de seguir al líder un rato (seguís en el grupo).' }))
+    $tips.SetToolTip($btnPause, $(if ($script:followPaused) { (L "El seguimiento está en pausa: tocá para que te vuelva a llevar con el líder.") } else { (L "Dejar de seguir al líder un rato (seguís en el grupo).") }))
 }
 
 function Set-GroupLeader([string]$sid) {
@@ -1800,7 +2549,7 @@ function Join-Friend([string]$fid) {
     $map = Get-MyPartyMap
     $myRoot = Get-PartyRoot (Get-SidHash $script:me) $map
     $root = Get-PartyRoot (Get-SidHash $fid) $map
-    if ($root -eq $myRoot) { $status.Text = "$(Get-FriendName $fid) ya está en tu grupo."; return }
+    if ($root -eq $myRoot) { $status.Text = ((L "{0} ya está en tu grupo.") -f $(Get-FriendName $fid)); return }
     $target = $fid
     $rootFr = $script:friendByHash[$root]
     if ($rootFr -and [string]$rootFr.SteamId -ne $script:me) { $target = [string]$rootFr.SteamId }
@@ -1808,13 +2557,13 @@ function Join-Friend([string]$fid) {
     $leaderName = if ($rootFr) { $rootFr.Name } else { Get-FriendName $fid }
     Write-AppLog "Me uní al grupo de $leaderName (elegí a $fid, sigo a $target)"
     [System.Media.SystemSounds]::Asterisk.Play()
-    $status.Text = "Te uniste al grupo de $leaderName. Te llevo a donde vaya ($($script:followKeyName) pausa)."
+    $status.Text = ((L "Te uniste al grupo de {0}. Te llevo a donde vaya.") -f $leaderName)
     Invoke-FollowCheck
 }
 
 function Exit-Group {
     Set-GroupLeader ''
-    $status.Text = 'Saliste del grupo.'
+    $status.Text = (L "Saliste del grupo.")
 }
 
 function Set-FollowPaused([bool]$paused) {
@@ -1823,7 +2572,7 @@ function Set-FollowPaused([bool]$paused) {
     Write-AppLog "Seguimiento $(if ($paused) { 'PAUSADO' } else { 'reanudado' })"
     Update-FollowButtons
     $script:groupKey = $null; Update-Group
-    $status.Text = if ($paused) { "Seguimiento en pausa. $($script:followKeyName) o 'Reanudar' lo vuelve a activar." } else { "Seguimiento activado: te llevo con $(Get-FriendName $script:groupLeader)." }
+    $status.Text = if ($paused) { (L "Seguimiento en pausa. 'Reanudar' lo vuelve a activar.") } else { ((L "Seguimiento activado: te llevo con {0}.") -f $(Get-FriendName $script:groupLeader)) }
     if (-not $paused) { Invoke-FollowCheck }
 }
 
@@ -1867,10 +2616,10 @@ function Show-Group {
         $pic.Image = if ($m.Sid -and $script:avatars[$m.Sid]) { $script:avatars[$m.Sid] } else { New-AvatarImage $m.Name }
         $item.Controls.Add($pic)
         if ($m.Leader) {
-            $crown = New-Text (Get-UiText 'Líder') $F.Chip $C.Amber
+            $crown = New-Text (Get-UiText (L "Líder")) $F.Chip $C.Amber
             $crown.Margin = New-Object Windows.Forms.Padding(6, 8, 0, 0)
             $item.Controls.Add($crown)
-            $tips.SetToolTip($item, 'Líder del grupo: los demás lo siguen a su server o sala')
+            $tips.SetToolTip($item, (L "Líder del grupo: los demás lo siguen a su server o sala"))
         }
         $lbl = New-Text $m.Name $F.Body $(if ($m.Leader) { $C.Amber } else { $C.Text })
         $lbl.Margin = New-Object Windows.Forms.Padding(6, 6, 0, 0)
@@ -1893,10 +2642,10 @@ function Update-Group {
     $unknown = 0
     foreach ($h in (@($root) + @($hashes | Where-Object { $_ -ne $root }))) {
         $isLeader = $h -eq $root
-        if ($h -eq $myHash) { [void]$members.Add([pscustomobject]@{ Sid = $script:me; Name = 'Vos'; Leader = $isLeader }); continue }
+        if ($h -eq $myHash) { [void]$members.Add([pscustomobject]@{ Sid = $script:me; Name = (L "Vos"); Leader = $isLeader }); continue }
         $fr = $script:friendByHash[$h]
         if ($fr) { [void]$members.Add([pscustomobject]@{ Sid = [string]$fr.SteamId; Name = $fr.Name; Leader = $isLeader }) }
-        elseif ($isLeader) { [void]$members.Add([pscustomobject]@{ Sid = ''; Name = 'Líder'; Leader = $true }) }
+        elseif ($isLeader) { [void]$members.Add([pscustomobject]@{ Sid = ''; Name = (L "Líder"); Leader = $true }) }
         else { $unknown++ }
     }
     if ($unknown) { [void]$members.Add([pscustomobject]@{ Sid = ''; Name = "+$unknown"; Leader = $false }) }
@@ -1909,10 +2658,10 @@ function Update-Group {
     $nowT = Get-Date
     $fresh = @($hashes | Where-Object { $_ -ne $myHash -and (-not $script:seenInGroup.ContainsKey($_) -or ($nowT - $script:seenInGroup[$_]).TotalMinutes -gt 30) })
     foreach ($h in $hashes) { $script:seenInGroup[$h] = $nowT }
-    $hint = if ($n -le 1) { "Solo vos. Tocá 'Unirse a un amigo' para jugar con alguien; si se unen a vos, sos el líder." }
-    elseif ($root -eq $myHash) { 'Sos el líder: te siguen a donde vayas.' }
-    elseif ($script:followPaused) { 'Seguimiento en pausa.' }
-    else { "Te llevo a donde vaya $leaderName." }
+    $hint = if ($n -le 1) { (L "Jugás solo por ahora.") }
+    elseif ($root -eq $myHash) { (L "Sos el líder: te siguen a donde vayas.") }
+    elseif ($script:followPaused) { (L "Seguimiento en pausa.") }
+    else { ((L "Te llevo a donde vaya {0}.") -f $leaderName) }
     $key = (($members | ForEach-Object { "$($_.Sid):$($_.Name):$($_.Leader)" }) -join ',') + "|$hint"
     if ($key -ne $script:groupKey) {
         $script:groupKey = $key
@@ -1930,10 +2679,10 @@ function Update-Group {
             # Sonido solo si se sumó alguien nuevo y no estás jugando (con el juego adelante no se sabe de dónde viene)
             $gameFrontNow = $false; try { $gameFrontNow = [GameFocus]::IsFront() } catch {}
             if ($fresh.Count -and -not $gameFrontNow) { [System.Media.SystemSounds]::Asterisk.Play() }
-            $status.Text = "Se sumó alguien al grupo: ahora son $n."
+            $status.Text = ((L "Se sumó alguien al grupo: ahora son {0}.") -f $n)
         }
-        elseif ($old -gt 0 -and $n -lt $old) { $status.Text = "Alguien salió del grupo: ahora son $n." }
-        if ($n -gt 4) { $status.Text = "El grupo tiene $n jugadores: en versus entran hasta 4 por equipo." }
+        elseif ($old -gt 0 -and $n -lt $old) { $status.Text = ((L "Alguien salió del grupo: ahora son {0}.") -f $n) }
+        if ($n -gt 4) { $status.Text = ((L "El grupo tiene {0} jugadores: en versus entran hasta 4 por equipo.") -f $n) }
     }
 }
 
@@ -2027,7 +2776,7 @@ function Invoke-LeaderGo([string]$h, [string]$go, [string]$id) {
         $script:goTarget = $target; $script:goUntil = (Get-Date).AddSeconds(10)
         Invoke-FollowCommand "steam://connect/$target"
     } else { return }
-    $status.Text = "$who eligió una partida: te llevo ya. ($($script:followKeyName) pausa el seguimiento)"
+    $status.Text = ((L "{0} eligió una partida: te llevo ya.") -f $who)
 }
 function Update-PartyFromMessages {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -2070,7 +2819,7 @@ function Get-UnixNow { return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
 function Update-FriendList([switch]$Quiet) {
     if (-not $script:me) { $script:me = Get-MySteamId }
-    if (-not $script:me) { if (-not $Quiet) { $status.Text = 'No encuentro tu cuenta de Steam: abrí Steam.' }; return }
+    if (-not $script:me) { if (-not $Quiet) { $status.Text = (L "No encuentro tu cuenta de Steam: abrí Steam.") }; return }
     # Nombres de tus amigos (config local de Steam, sin internet). Quién está jugando lo dice el vigía.
     Start-Async 'friends' {
         param($me)
@@ -2101,25 +2850,25 @@ function Show-FriendsMenu {
     $rows = @{}
     foreach ($p in (Get-PlayingFriends)) {
         $id = [string]$p.id
-        $where = if ($p.server) { 'jugando en un server' } elseif ($p.lobby) { 'en una sala de espera' } else { 'en el menú de L4D2' }
+        $where = if ($p.server) { (L "jugando en un server") } elseif ($p.lobby) { (L "en una sala de espera") } else { (L "en el menú de L4D2") }
         $rows[$id] = [pscustomobject]@{ Sid = $id; Name = (Get-FriendName $id); Where = $where; Order = 0 }
     }
     foreach ($h in $map.Keys) {
         if ($h -eq $myHash) { continue }
         $fr = $script:friendByHash[$h]
         if (-not $fr -or $rows.ContainsKey([string]$fr.SteamId)) { continue }
-        $rows[[string]$fr.SteamId] = [pscustomobject]@{ Sid = [string]$fr.SteamId; Name = $fr.Name; Where = 'con la app abierta'; Order = 1 }
+        $rows[[string]$fr.SteamId] = [pscustomobject]@{ Sid = [string]$fr.SteamId; Name = $fr.Name; Where = (L "con la app abierta"); Order = 1 }
     }
     $sorted = @($rows.Values | Sort-Object Order, Name)
     if (-not $sorted.Count) {
-        $it = $menuFriends.Items.Add('Ningún amigo con L4D2 o la app abierta ahora')
+        $it = $menuFriends.Items.Add((L "Ningún amigo con L4D2 o la app abierta ahora"))
         $it.Enabled = $false
     }
     foreach ($r in $sorted) {
         $h = Get-SidHash $r.Sid
         $root = Get-PartyRoot $h $map
-        $extra = if ($myRoot -and $root -eq $myRoot) { '   ·   en tu grupo' }
-        elseif ($root -ne $h) { $ln = if ($script:friendByHash[$root]) { $script:friendByHash[$root].Name } else { 'otro' }; "   ·   grupo de $ln" }
+        $extra = if ($myRoot -and $root -eq $myRoot) { (L "   ·   en tu grupo") }
+        elseif ($root -ne $h) { $ln = if ($script:friendByHash[$root]) { $script:friendByHash[$root].Name } else { 'otro' }; ((L "   ·   grupo de {0}") -f $ln) }
         else { '' }
         $it = New-Object Windows.Forms.ToolStripMenuItem("$($r.Name)   —   $($r.Where)$extra")
         $it.Tag = $r.Sid
@@ -2130,7 +2879,7 @@ function Show-FriendsMenu {
     }
     if (-not $script:steamNow) {
         [void]$menuFriends.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
-        $note = $menuFriends.Items.Add('Abrí L4D2 para ver también quién está jugando')
+        $note = $menuFriends.Items.Add((L "Abrí L4D2 para ver también quién está jugando"))
         $note.Enabled = $false
     }
     $menuFriends.Show($btnJoinFriend, 0, $btnJoinFriend.Height)
@@ -2216,13 +2965,13 @@ function Update-RecentHistory {
 }
 # $null si no estuviste en las últimas 3 h; si no, el texto de la etiqueta y hace cuántos minutos
 function Get-RecentAgo([string]$addr) {
-    if ($script:steamNow -and [string]$script:steamNow.me.server -eq $addr) { return [pscustomobject]@{ Text = 'ESTÁS ACÁ'; Minutes = 0 } }
+    if ($script:steamNow -and [string]$script:steamNow.me.server -eq $addr) { return [pscustomobject]@{ Text = (L "ESTÁS ACÁ"); Minutes = 0 } }
     Update-RecentHistory
     $t = [math]::Max([long]$script:recentLeft[$addr], [long]$script:recentHist[$addr])
     if ($t -le 0) { return $null }
     $min = [math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $t) / 60)
     if ($min -lt 0 -or $min -ge 180) { return $null }
-    $txt = if ($min -lt 1) { 'ESTUVISTE RECIÉN' } elseif ($min -lt 60) { "ESTUVISTE HACE $min MIN" } else { "ESTUVISTE HACE $([math]::Floor($min / 60)) H" }
+    $txt = if ($min -lt 1) { (L "ESTUVISTE RECIÉN") } elseif ($min -lt 60) { ((L "ESTUVISTE HACE {0} MIN") -f $min) } else { ((L "ESTUVISTE HACE {0} H") -f $([math]::Floor($min / 60))) }
     return [pscustomobject]@{ Text = $txt; Minutes = $min }
 }
 
@@ -2303,14 +3052,14 @@ function Get-WhereData {
     $now = $script:steamNow
     if (-not $now -or -not $script:me) { return $null }
     $members = @($script:groupData | Where-Object { $_.Sid })
-    if (-not @($members | Where-Object { $_.Sid -eq $script:me }).Count) { $members = @([pscustomobject]@{ Sid = $script:me; Name = 'Vos'; Leader = $false }) + $members }
+    if (-not @($members | Where-Object { $_.Sid -eq $script:me }).Count) { $members = @([pscustomobject]@{ Sid = $script:me; Name = (L "Vos"); Leader = $false }) + $members }
     $locs = [ordered]@{}
     $others = New-Object Collections.ArrayList
     foreach ($m in $members) {
         $st = if ($m.Sid -eq $script:me) { $now.me } else { @($now.friends | Where-Object { [string]$_.id -eq $m.Sid }) | Select-Object -First 1 }
-        if (-not $st) { [void]$others.Add("$($m.Name): no está jugando L4D2"); continue }
+        if (-not $st) { [void]$others.Add(((L "{0}: no está jugando L4D2") -f $($m.Name))); continue }
         $srv = [string]$st.server; $lob = [string]$st.lobby
-        if (-not $srv -and -not $lob) { [void]$others.Add("$($m.Name): en el menú del juego"); continue }
+        if (-not $srv -and -not $lob) { [void]$others.Add(((L "{0}: en el menú del juego") -f $($m.Name))); continue }
         $key = if ($srv) { "s:$srv" } else { "l:$lob" }
         if (-not $locs.Contains($key)) { $locs[$key] = [pscustomobject]@{ Server = $srv; Lobby = $lob; Members = (New-Object Collections.ArrayList) } }
         if (-not $locs[$key].Lobby -and $lob) { $locs[$key].Lobby = $lob }
@@ -2330,7 +3079,7 @@ function Get-WhereCardData($loc) {
         $camp = if ($raw -match '^L4D2C(\d+)$' -and $campaigns.Contains("c$($Matches[1])")) { "c$($Matches[1])" } else { 'custom' }
         $chapter = [int]$ld.chapter; if ($chapter -le 0) { $chapter = 1 }
         $nm = if ($camp -ne 'custom') { $campaigns[$camp] } elseif ($ld.title -and -not ([string]$ld.title).StartsWith('#')) { [string]$ld.title } else { $raw }
-        $ldTitle = "$nm  ·  Capítulo $chapter"
+        $ldTitle = ((L "{0}  ·  Capítulo {1}") -f $nm, $chapter)
         $ldMap = if ($camp -ne 'custom') { $camp } else { $raw.ToLower() }
     }
     $map = ''; $title = ''; $sub = ''
@@ -2339,24 +3088,24 @@ function Get-WhereCardData($loc) {
         if ($title -eq $map -and $ldTitle) { $title = $ldTitle }
         $sub = [string]$info.Name
     } elseif ($ldTitle) { $title = $ldTitle; $map = $ldMap }
-    else { $title = if ($loc.Server) { 'Entrando al server...' } else { 'Sala de espera' } }
-    if (-not $sub) { $sub = if ($loc.Server) { $loc.Server } else { 'Sala de espera' } }
+    else { $title = if ($loc.Server) { (L "Entrando al server...") } else { (L "Sala de espera") } }
+    if (-not $sub) { $sub = if ($loc.Server) { $loc.Server } else { (L "Sala de espera") } }
     $ws = if ($ld) { ConvertFrom-HexId ([string]$ld.ws) } else { '' }
     $isCustom = if ($ld) { $camp -eq 'custom' } elseif ($map) { (Get-CampaignKey $map) -eq 'custom' } else { $false }
 
     $chips = New-Object Collections.ArrayList
     $inGame = [bool]$loc.Server -or ($ld -and $ld.state -eq 'game')
-    [void]$chips.Add(@($(if ($inGame) { 'EN PARTIDA' } else { 'EN LA SALA' }), $(if ($inGame) { $C.Green } else { $C.Blue }), $C.Bg))
+    [void]$chips.Add(@($(if ($inGame) { (L "EN PARTIDA") } else { (L "EN LA SALA") }), $(if ($inGame) { $C.Green } else { $C.Blue }), $C.Bg))
     if ($ld) {
         switch ([string]$ld.access) {
-            'public' { [void]$chips.Add(@('PÚBLICA', $C.CardHi, $C.Dim)) }
-            'friends' { [void]$chips.Add(@('SOLO AMIGOS', $C.CardHi, $C.Orange)) }
-            'private' { [void]$chips.Add(@('PRIVADA', $C.CardHi, $C.Orange)) }
+            'public' { [void]$chips.Add(@((L "PÚBLICA"), $C.CardHi, $C.Dim)) }
+            'friends' { [void]$chips.Add(@((L "SOLO AMIGOS"), $C.CardHi, $C.Orange)) }
+            'private' { [void]$chips.Add(@((L "PRIVADA"), $C.CardHi, $C.Orange)) }
         }
     }
     $official = ($ld -and $ld.server -eq 'official') -or ($info -and ([string]$info.Name) -like 'Valve Left4Dead 2*')
-    if ($official) { [void]$chips.Add(@('OFICIAL VALVE', $C.CardHi, $C.Dim)) }
-    if ($isCustom) { [void]$chips.Add(@('MAPA CUSTOM', $C.CardHi, $C.Amber)) }
+    if ($official) { [void]$chips.Add(@((L "OFICIAL VALVE"), $C.CardHi, $C.Dim)) }
+    if ($isCustom) { [void]$chips.Add(@((L "MAPA CUSTOM"), $C.CardHi, $C.Amber)) }
 
     $humans = 0; $max = 0
     if ($info -and $info.MaxPlayers) { $humans = [int]$info.Players; $max = [int]$info.MaxPlayers }
@@ -2395,7 +3144,7 @@ function New-WhereCard($d) {
     if ($img) { $pic.Image = Get-CardThumb $img 200 $H $bg }
 
     $x = 222; $rightW = 320; $midW = $W - $x - $rightW - 10
-    $t = New-Text (Get-UiText $d.Title) $F.H $C.Text
+    $t = New-Text (Get-UiText (Convert-FinderText $d.Title)) $F.H $C.Text
     $t.Location = New-Object Drawing.Point($x, 8)
     $sub = New-Text $d.Sub $F.Body $C.Dim
     $sub.AutoSize = $false; $sub.AutoEllipsis = $true
@@ -2429,7 +3178,7 @@ function New-WhereCard($d) {
         $pips = New-Object Windows.Forms.PictureBox
         $pips.Size = New-Object Drawing.Size(120, 12); $pips.Location = New-Object Drawing.Point($slotX, 60)
         $pips.BackColor = $bg; $pips.Image = Get-SlotPips $d.Humans $d.Max $C.Green $bg
-        $freeText = switch ($free) { 0 { 'Lleno' } 1 { 'Queda 1' } default { "Quedan $free" } }
+        $freeText = switch ($free) { 0 { (L "Lleno") } 1 { (L "Queda 1") } default { ((L "Quedan {0}") -f $free) } }
         $slotsSub = New-Text (Get-UiText $freeText) $F.SlotsSub $(if ($free) { $C.Green } else { $C.Orange })
         $slotsSub.AutoSize = $false; $slotsSub.TextAlign = 'MiddleCenter'
         $slotsSub.Size = New-Object Drawing.Size(120, 20); $slotsSub.Location = New-Object Drawing.Point($slotX, 78)
@@ -2442,12 +3191,12 @@ function New-WhereCard($d) {
         $ctls += $ping
     }
     if ($d.Here) {
-        $hereLbl = New-Text (Get-UiText 'Estás acá') $F.Btn $C.Green
+        $hereLbl = New-Text (Get-UiText (L "Estás acá")) $F.Btn $C.Green
         $hereLbl.AutoSize = $false; $hereLbl.TextAlign = 'MiddleCenter'
         $hereLbl.Size = New-Object Drawing.Size(160, 34); $hereLbl.Location = New-Object Drawing.Point(($W - 176), 44)
         $ctls += $hereLbl
     } elseif ($d.Link) {
-        $join = New-FlatButton (Get-UiText 'Unirme') $C.Accent $C.AccentHi 160 34
+        $join = New-FlatButton (Get-UiText (L "Unirme")) $C.Accent $C.AccentHi 160 34
         $join.Location = New-Object Drawing.Point(($W - 176), 44); $join.Tag = $d.Link
         $join.add_Click({ Invoke-Join $this.Tag })
         $ctls += $join; $keep += $join
@@ -2495,7 +3244,7 @@ function Show-Where {
         $old = @($wherePanel.Controls); $wherePanel.Controls.Clear(); foreach ($ctl in $old) { $ctl.Dispose() }
         if (-not $show) { $wherePanel.Visible = $false; return }
         $y = 8
-        $cap = New-Text (Get-UiText 'Dónde está tu grupo') $F.Btn $C.Amber
+        $cap = New-Text (Get-UiText (L "Dónde está tu grupo")) $F.Btn $C.Amber
         $cap.Location = New-Object Drawing.Point(16, $y); $wherePanel.Controls.Add($cap)
         $y += 26
         foreach ($d in $cards) {
@@ -2657,7 +3406,7 @@ function Invoke-SlotFree([int]$players, [int]$max) {
     # Oficial al que se entra por su sala: de nuevo por la sala (así es la misma partida del líder)
     $url = if ($script:slotLobby) { "steam://joinlobby/550/$($script:slotLobby)/$($script:groupLeader)" } else { "steam://connect/$addr" }
     $script:slotLobby = ''
-    Invoke-JoinUnlessThere $addr $url "Se liberó un lugar en el server de $(Get-FriendName $script:groupLeader): entrando..."
+    Invoke-JoinUnlessThere $addr $url ((L "Se liberó un lugar en el server de {0}: entrando...") -f $(Get-FriendName $script:groupLeader))
 }
 # Manda la orden de entrar, salvo que ya estés en ese server (tu nombre en su lista de jugadores):
 # repetir la orden mientras cargás te puede sacar de la partida.
@@ -2679,7 +3428,7 @@ function Invoke-JoinUnlessThere([string]$server, [string]$url, [string]$msg) {
         if ($chk -and $script:myName -and @($chk.Names) -contains $script:myName) {
             Write-AppLog "Ya estás en $($j.Server) (te vi en la lista de jugadores): no mando nada."
             $script:connectTo = ''; $script:lobbyJoinTo = ''
-            $status.Text = "Ya estás en el server de $(Get-FriendName $script:groupLeader)."
+            $status.Text = ((L "Ya estás en el server de {0}.") -f $(Get-FriendName $script:groupLeader))
             return
         }
         Invoke-FollowCommand $j.Url
@@ -2700,9 +3449,9 @@ function Invoke-FollowCheckCore {
     if (-not (Test-Following)) { return }
     $fid = $script:groupLeader
     $name = Get-FriendName $fid
-    if (-not $script:steamNow) { $status.Text = "Para seguir a $name, abrí L4D2: la app mira en tu Steam dónde está mientras jugás."; return }
+    if (-not $script:steamNow) { $status.Text = ((L "Para seguir a {0}, abrí L4D2: la app mira en tu Steam dónde está mientras jugás.") -f $name); return }
     $b = @($script:steamNow.friends | Where-Object { [string]$_.id -eq $fid })
-    if (-not $b.Count) { $status.Text = "$name no está jugando L4D2 ahora."; return }
+    if (-not $b.Count) { $status.Text = ((L "{0} no está jugando L4D2 ahora.") -f $name); return }
     $b = $b[0]; $mine = $script:steamNow.me
     $bServer = [string]$b.server; $bLobby = [string]$b.lobby; $myServer = [string]$mine.server; $myLobby = [string]$mine.lobby
 
@@ -2733,16 +3482,16 @@ function Invoke-FollowCheckCore {
     if ($bServer) {
         if ($myServer -eq $bServer) {
             $script:joinedServer = $bServer; if ($bLobby) { $script:followLobby = $bLobby }
-            $status.Text = "Estás en el server de $name. Si se cambia de server o arma otro lobby, te llevo."
+            $status.Text = ((L "Estás en el server de {0}. Si se cambia de server o arma otro lobby, te llevo.") -f $name)
         } elseif ($tooMany -and ((Test-LobbyJoinFailed $bServer $bLobby $myServer $myLobby) -or ($bServer -eq $script:joinedServer -and (Test-ConnectFailed $bServer $myServer)))) {
-            $status.Text = "No pude meterte en el server de $name después de 4 intentos. Entrá a mano o esperá a que se mueva."
+            $status.Text = ((L "No pude meterte en el server de {0} después de 4 intentos. Entrá a mano o esperá a que se mueva.") -f $name)
         } elseif (Test-LobbyJoinFailed $bServer $bLobby $myServer $myLobby) {
             # Te mandé a su sala y no entraste: la partida se llenó justo. Se vigila el server cada 1 s y,
             # apenas hay lugar (o si ya lo hay), se entra de nuevo por la sala.
             if (-not $script:waitingSlot -or $script:slotTarget -ne $bServer) { Write-AppLog "No entraste a la sala $bLobby de $name (partida llena?): espero lugar en $bServer." }
             $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = $bLobby
             $script:joinedServer = $bServer
-            $status.Text = "La partida de $name se llenó mientras entrabas: te meto apenas se libere un lugar. ($($script:followKeyName) pausa)"
+            $status.Text = ((L "La partida de {0} se llenó mientras entrabas: te meto apenas se libere un lugar.") -f $name)
         } elseif ($bServer -eq $script:joinedServer -and (Test-ConnectFailed $bServer $myServer)) {
             # Te mandé a su server pero no entraste (casi siempre: estaba lleno). Se mira el server cada 1 s
             # (L4dSlotWatch) y apenas se libera un lugar se conecta en el momento.
@@ -2750,7 +3499,7 @@ function Invoke-FollowCheckCore {
             $full = $info -and [int]$info.Players -ge [int]$info.MaxPlayers
             if ($full -or -not $info) {
                 $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = ''
-                $status.Text = "El server de $name está lleno: te meto apenas se libere un lugar. ($($script:followKeyName) pausa)"
+                $status.Text = ((L "El server de {0} está lleno: te meto apenas se libere un lugar.") -f $name)
             } elseif (((Get-Date) - $script:connectAt).TotalSeconds -ge 12) {
                 Write-AppLog "Se liberó un lugar en $bServer ($($info.Players)/$($info.MaxPlayers)): reintento."
                 $script:joinedServer = ''
@@ -2758,18 +3507,18 @@ function Invoke-FollowCheckCore {
                 $action = "connect|$bServer"
             }
         } elseif ($bServer -eq $script:joinedServer) {
-            $status.Text = "Ya te llevé al server de $name ($bServer). Te llevo de nuevo cuando se mueva."
+            $status.Text = ((L "Ya te llevé al server de {0} ({1}). Te llevo de nuevo cuando se mueva.") -f $name, $bServer)
         } elseif (($bLobby -and ($myLobby -eq $bLobby -or $script:followLobby -eq $bLobby)) -or (-not $bLobby -and $script:followLobby -and $prevLobby -eq $script:followLobby)) {
             $script:joinedServer = $bServer
             Write-AppLog "Su lobby arrancó en ${bServer}: entrás con el lobby, no mando nada."
-            $status.Text = "La partida del lobby de $name arrancó: entrás con el lobby."
+            $status.Text = ((L "La partida del lobby de {0} arrancó: entrás con el lobby.") -f $name)
         } else { $action = "connect|$bServer" }
     } elseif ($bLobby) {
-        if ($myLobby -eq $bLobby -or $script:followLobby -eq $bLobby) { $status.Text = "Estás en el lobby de $name." }
+        if ($myLobby -eq $bLobby -or $script:followLobby -eq $bLobby) { $status.Text = ((L "Estás en el lobby de {0}.") -f $name) }
         else { $action = "lobby|$bLobby" }
     } else {
         $script:followLobby = ''   # volvió al menú sin lobby: lo próximo es nuevo
-        $status.Text = "$name está en el menú del juego. Cuando entre a un server o arme un lobby, te llevo."
+        $status.Text = ((L "{0} está en el menú del juego. Cuando entre a un server o arme un lobby, te llevo.") -f $name)
     }
     if (-not $action) { $script:pendingAction = ''; $confirmTimer.Stop(); return }
     if ($script:pendingAction -ne $action) {
@@ -2784,7 +3533,7 @@ function Invoke-FollowCheckCore {
     if ($kind -eq 'lobby') {
         $script:followLobby = $target; $script:joinedServer = ''
         Invoke-FollowCommand "steam://joinlobby/550/$target/$fid"
-        $status.Text = "$name está en un lobby. Te llevo... ($($script:followKeyName) pausa el seguimiento)"
+        $status.Text = ((L "{0} está en un lobby. Te llevo...") -f $name)
         return
     }
     $script:joinedServer = $target
@@ -2792,7 +3541,7 @@ function Invoke-FollowCheckCore {
     if ($myServer) {
         # Steam dice que estás en otro server: ir directo
         Invoke-FollowCommand "steam://connect/$target"
-        $status.Text = "$name está en otro server: te llevo. ($($script:followKeyName) pausa el seguimiento)"
+        $status.Text = ((L "{0} está en otro server: te llevo.") -f $name)
         return
     }
     # Steam no dice dónde estás: mirar si ya estás en ese server (tu nombre en su lista de jugadores)
@@ -2814,11 +3563,11 @@ function Invoke-FollowCheckCore {
         if ($chk -and $script:myName -and @($chk.Names) -contains $script:myName) {
             Write-AppLog "Ya estás en $target (te vi en la lista de jugadores): no reconecto."
             $script:connectTo = ''   # no hace falta reintentar
-            $status.Text = "Ya estás en el server de $who."
+            $status.Text = ((L "Ya estás en el server de {0}.") -f $who)
             return
         }
         Invoke-FollowCommand "steam://connect/$target"
-        $status.Text = "$who está en un server: te llevo. ($($script:followKeyName) pausa el seguimiento)"
+        $status.Text = ((L "{0} está en un server: te llevo.") -f $who)
     }
 }
 
@@ -2884,59 +3633,11 @@ function Invoke-FollowCommand([string]$url) {
 }
 
 
-# --- tecla para activar/pausar "Seguirlo" desde el juego (global; por defecto F5) ---
-if (-not ('FollowHotKey' -as [type])) {
-    Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @"
-using System;
-using System.Windows.Forms;
-using System.Runtime.InteropServices;
-public class FollowHotKey : NativeWindow {
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-    public event EventHandler Pressed;
-    bool on;
-    public FollowHotKey() { var cp = new CreateParams(); cp.Parent = new IntPtr(-3); CreateHandle(cp); }
-    public bool Set(int vk) {
-        if (on) { UnregisterHotKey(Handle, 1); on = false; }
-        if (vk == 0) return true;
-        on = RegisterHotKey(Handle, 1, 0x4000, (uint)vk);
-        return on;
-    }
-    protected override void WndProc(ref Message m) {
-        if (m.Msg == 0x0312 && Pressed != null) Pressed(this, EventArgs.Empty);
-        base.WndProc(ref m);
-    }
-}
-"@
-}
-# Ventana invisible (solo mensajes) que recibe la tecla aunque el juego tenga el foco. 0x4000 = sin repeticion.
-$hotKey = New-Object FollowHotKey
-function Set-FollowKey([string]$keyName) {
-    $vk = 0
-    if ($keyName) { try { $vk = [int][Windows.Forms.Keys]$keyName } catch { $keyName = '' } }
-    $ok = $hotKey.Set($vk)
-    $script:followKeyName = if ($keyName) { $keyName } else { "'Pausar'" }
-    $btnFollowKey.Text = if ($keyName) { $keyName } else { '—' }
-    if (-not $ok) { $status.Text = "No pude usar $keyName como tecla para pausar (la usa otro programa). Tocá el botón de la tecla y elegí otra."; $btnFollowKey.Text = "$keyName ✗" }
-    return $ok
-}
-$hotKey.add_Pressed({
-        if (-not $script:groupLeader) { [Console]::Beep(300, 150); return }   # no estás en el grupo de nadie
-        Set-FollowPaused (-not $script:followPaused)
-        # Aviso con sonido (estás en el juego y no ves la ventana): agudo = siguiendo, grave = pausado
-        if (-not $script:followPaused) { [Console]::Beep(660, 90); [Console]::Beep(990, 120) } else { [Console]::Beep(500, 90); [Console]::Beep(330, 160) }
-    })
-$script:capturingKey = $false
-$btnFollowKey.add_Click({
-        $script:capturingKey = $true
-        $btnFollowKey.Text = '...'
-        $status.Text = 'Apretá la tecla para pausar/reanudar el seguimiento (Esc cancela, Supr = ninguna).'
-    })
 # --- pruebas (oculto): Ctrl+Shift+P abre un menu para correr pruebas de Steam en una consola aparte ---
 function Start-SteamTest([string]$mode) {
     try {
         $game = Find-L4D2Path
-        if (-not $game) { $status.Text = 'No encuentro Left 4 Dead 2 instalado.'; return }
+        if (-not $game) { $status.Text = (L "No encuentro Left 4 Dead 2 instalado."); return }
         $dll = Join-Path $game 'bin\steam_api.dll'
         $ps32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
         if (-not (Test-Path $ps32)) { $ps32 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
@@ -2945,32 +3646,18 @@ function Start-SteamTest([string]$mode) {
         Start-Process $ps32 -ArgumentList $a
         Write-AppLog "Prueba de Steam ($mode)"
         $status.Text = 'Prueba de Steam abierta en otra ventana.'
-    } catch { $status.Text = "No pude abrir la prueba: $($_.Exception.Message)" }
+    } catch { $status.Text = ((L "No pude abrir la prueba: {0}") -f $($_.Exception.Message)) }
 }
 $menuTests = New-Object Windows.Forms.ContextMenuStrip
 [void]$menuTests.Items.Add('Prueba de Steam: escribir (el que lidera)', $null, { Start-SteamTest 'write' })
 [void]$menuTests.Items.Add('Prueba de Steam: leer (el amigo)', $null, { Start-SteamTest 'read' })
 $form.KeyPreview = $true
 $form.add_KeyDown({
-        if ($_.Control -and $_.Shift -and $_.KeyCode -eq 'P' -and -not $script:capturingKey) {
+        if ($_.Control -and $_.Shift -and $_.KeyCode -eq 'P') {
             $_.Handled = $true; $_.SuppressKeyPress = $true
             $menuTests.Show([Windows.Forms.Cursor]::Position)
-            return
-        }
-        if (-not $script:capturingKey) { return }
-        $_.Handled = $true; $_.SuppressKeyPress = $true
-        $k = [string]$_.KeyCode
-        if ($k -in 'ShiftKey', 'ControlKey', 'Menu', 'LWin', 'RWin') { return }   # esperar una tecla de verdad
-        $script:capturingKey = $false
-        if ($k -eq 'Escape') { [void](Set-FollowKey ([string]$settings.FollowKey)); $status.Text = 'Sin cambios.'; return }
-        $name = if ($k -in 'Delete', 'Back') { '' } else { $k }
-        if (Set-FollowKey $name) {
-            $settings.FollowKey = $name
-            Write-AppLog "Tecla de Seguir: '$name'"
-            $status.Text = if ($name) { "Listo: $name pausa/reanuda el seguimiento, también desde el juego." } else { "Sin tecla: pausá con el botón 'Pausar'." }
         }
     })
-[void](Set-FollowKey ([string]$settings.FollowKey))
 $btnJoinFriend.add_Click({ Show-FriendsMenu })
 $btnPause.add_Click({ Set-FollowPaused (-not $script:followPaused) })
 $btnLeave.add_Click({ Exit-Group })
@@ -2988,30 +3675,36 @@ function Invoke-AutoRefresh([string]$why, [int]$minAgeSec = 120) {
 $form.add_Activated({ Invoke-AutoRefresh 'volviste a la ventana' })
 # ---------------- actualizaciones ----------------
 # Al abrir la app: si hay version nueva firmada, se instala sola y se ofrece reiniciar.
-$form.Text = "Buscador de versus · L4D2  (v$AppVersion)"
+$form.Text = ((L "Queue 4 Dead  (v{0})") -f $AppVersion)
 $script:updatedTo = 0
-function Request-Update {
-    if ($Screenshot -or -not $updateBase -or $script:updatedTo) { return }
+# -Manual: lo pidió el usuario desde los ajustes (se instala aunque esté apagado "Actualizarse sola" y avisa el resultado)
+function Request-Update([switch]$Manual) {
+    if ($Screenshot -or -not $updateBase) { return }
+    if ($script:updatedTo) { if ($Manual) { $status.Text = ((L "Ya se instaló la versión {0}: reiniciá la app para usarla.") -f $($script:updatedTo)) }; return }
+    if (-not $Manual -and $settings.AutoUpdate -eq $false) { return }
+    if ($Manual) { $status.Text = (L "Buscando actualizaciones...") }
+    $script:updateManual = [bool]$Manual
     Start-Async 'update' {
         param($base, $key, $ver, $dir, $allowed)
         Install-Update $base $key $ver $dir $allowed
     } @($updateBase, $updatePublicKey, $AppVersion, $here, [string[]]$updateFiles) {
         param($res, $err)
-        if ($err) { return }   # sin internet o GitHub caido: se reintenta en el proximo chequeo
+        if ($err) { if ($script:updateManual) { $status.Text = ((L "No pude buscar actualizaciones: {0}") -f $err) }; return }   # sin internet o GitHub caído
         $u = Get-First $res
-        if (-not $u) { return }
+        if (-not $u) { if ($script:updateManual) { $status.Text = ((L "Estás en la última versión (v{0}).") -f $AppVersion) }; return }
         $script:updatedTo = $u.Version
-        $btnRestart.Text = "Reiniciar para usar la v$($u.Version)"
+        $btnRestart.Text = ((L "Reiniciar para usar la v{0}") -f $($u.Version))
         $btnRestart.Visible = $true
         [System.Media.SystemSounds]::Asterisk.Play()
-        $status.Text = "Se instaló la versión $($u.Version)" + $(if ($u.Notes) { ": $($u.Notes)" } else { '.' }) + ' Reiniciá cuando quieras.'
+        $status.Text = ((L "Se instaló la versión {0}") -f $($u.Version)) + $(if ($u.Notes) { ": $($u.Notes)" } else { '.' }) + (L " Reiniciá cuando quieras.")
     }
 }
-$btnRestart.add_Click({
-        $env:L4D2_RESTART = '1'   # la nueva espera a que esta se cierre (si no, se cerraría por "ya hay una abierta")
-        Start-Process -FilePath (Join-Path $here 'Buscar versus.bat') -WorkingDirectory $here
-        $form.Close()
-    })
+function Restart-App {
+    $env:L4D2_RESTART = '1'   # la nueva espera a que esta se cierre (si no, se cerraría por "ya hay una abierta")
+    Start-Process -FilePath (Join-Path $here 'Buscar versus.bat') -WorkingDirectory $here
+    $form.Close()
+}
+$btnRestart.add_Click({ Restart-App })
 
 
 # ---------------- arranque y cierre ----------------
@@ -3049,12 +3742,11 @@ $form.add_Shown({
         Request-Update
         Set-View $script:view   # busca enseguida (ni salas ni servers necesitan API key)
         if ($btnSearch.Enabled -and $null -eq $script:results[$script:view]) {
-            if ($script:groupLeader) { $status.Text = "Estás en el grupo de $(Get-FriendName $script:groupLeader)." }
-            else { $status.Text = "Para jugar con un amigo: 'Unirse a un amigo'." }
+            if ($script:groupLeader) { $status.Text = ((L "Estás en el grupo de {0}.") -f $(Get-FriendName $script:groupLeader)) }
+            else { $status.Text = (L "Para jugar con un amigo: 'Unirse a un amigo'.") }
         }
     })
 $form.add_FormClosing({
-        try { [void]$hotKey.Set(0) } catch {}
         $refocusTimer.Stop(); $gameTimer.Stop(); $confirmTimer.Stop(); $reconnectTimer.Stop(); $expireTimer.Stop(); $failCheck.Stop()
         if ($script:slotWatch) { $script:slotWatch.Stop() }
         if ($script:groupStream) { $script:groupStream.Stop() }
@@ -3073,6 +3765,7 @@ $form.add_FormClosing({
         $settings.IncludeFriendsOnly = $chkFriendsOnly.Checked
         $settings.IncludeMutations = $chkMutation.Checked
         $settings.PreferIdeal = $chkIdeal.Checked
+        $settings.SortMode = $script:sortMode
         $settings.ModeFilter = @(Get-Picked $pickMode)
         $settings.HostFilter = @(Get-Picked $pickHost)
         $settings.View = $script:view
@@ -3092,7 +3785,7 @@ if (-not $Screenshot) {
             }
             Write-AppLog "ERROR: $($ex.GetType().Name): $($ex.Message)$where"
             Write-AppLog "  $(($ex.StackTrace -split "`n" | Select-Object -First 6) -join ' | ')"
-            $status.Text = "Ups, algo falló (quedó anotado en eventos.log): $($ex.Message)"
+            $status.Text = (L 'Ups, algo falló (quedó anotado en eventos.log): {0}') -f $ex.Message
             # Si falló al dibujarse, WinForms deja el control con una cruz roja para siempre: que se vuelva a dibujar
             if ("$($ex.StackTrace)" -like '*PaintWithErrorHandling*') { [void]$form.BeginInvoke([Action] { Repair-PaintError }) }
         })
