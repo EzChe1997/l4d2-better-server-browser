@@ -2880,8 +2880,31 @@ $btnFollowKey.add_Click({
         $btnFollowKey.Text = '...'
         $status.Text = 'Apretá la tecla para pausar/reanudar el seguimiento (Esc cancela, Supr = ninguna).'
     })
+# --- pruebas (oculto): Ctrl+Shift+P abre un menu para correr pruebas de Steam en una consola aparte ---
+function Start-SteamTest([string]$mode) {
+    try {
+        $game = Find-L4D2Path
+        if (-not $game) { $status.Text = 'No encuentro Left 4 Dead 2 instalado.'; return }
+        $dll = Join-Path $game 'bin\steam_api.dll'
+        $ps32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path $ps32)) { $ps32 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+        $log = Join-Path $here 'prueba-steam.log'
+        $a = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Dll "{1}" -RpTest -RpMode {2} -RpLog "{3}"' -f (Join-Path $here 'lobbies.ps1'), $dll, $mode, $log
+        Start-Process $ps32 -ArgumentList $a
+        Write-AppLog "Prueba de Steam ($mode)"
+        $status.Text = 'Prueba de Steam abierta en otra ventana.'
+    } catch { $status.Text = "No pude abrir la prueba: $($_.Exception.Message)" }
+}
+$menuTests = New-Object Windows.Forms.ContextMenuStrip
+[void]$menuTests.Items.Add('Prueba de Steam: escribir (el que lidera)', $null, { Start-SteamTest 'write' })
+[void]$menuTests.Items.Add('Prueba de Steam: leer (el amigo)', $null, { Start-SteamTest 'read' })
 $form.KeyPreview = $true
 $form.add_KeyDown({
+        if ($_.Control -and $_.Shift -and $_.KeyCode -eq 'P' -and -not $script:capturingKey) {
+            $_.Handled = $true; $_.SuppressKeyPress = $true
+            $menuTests.Show([Windows.Forms.Cursor]::Position)
+            return
+        }
         if (-not $script:capturingKey) { return }
         $_.Handled = $true; $_.SuppressKeyPress = $true
         $k = [string]$_.KeyCode

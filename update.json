@@ -1,12 +1,12 @@
 {
-    "version":  14,
-    "notes":  "Arreglo: las salas de espera no aparecian si una sala tenia caracteres raros. La barra de estado ya no queda con una cruz roja si falla al dibujarse.",
-    "date":  "2026-11-24 00:35",
+    "version":  15,
+    "notes":  "Herramienta de pruebas oculta (Ctrl+Shift+P) para probar el estado de Steam entre amigos. Sin cambios visibles.",
+    "date":  "2026-11-28 10:25",
     "files":  {
-                  "finder.ps1":  "2a18bc4ede798858325e7e757181576c0a7b7bcac01b59ea6a3e4e69df8a4760",
-                  "ui.ps1":  "0125e743ae53da1370ddda1ca0bd3d6d76d499455944ea2dd9b298238090ed4c",
+                  "finder.ps1":  "0d8659f61e75162823a6ab562f3624318986886d238860e58f5e7115454795e0",
+                  "ui.ps1":  "bed26a9946f0008c0ab0cbe144554cd39dde492b5a7c2d89add985dea120a391",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
-                  "lobbies.ps1":  "f068d63011dc89542c2ca8ede327c2db7d3f7eb69c8f0666a2bdc0787572dee6",
+                  "lobbies.ps1":  "4ccdccf01ad8e36b71dad366f734c2a9a4cfb5e65db7d2a4a7dc1de6f41877c3",
                   "Buscar versus.bat":  "608546897db095fcb0bc007ee31048185cddc1d8862f04cc2a74e0318628fcb6"
               }
 }

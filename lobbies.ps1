@@ -20,6 +20,9 @@ param(
     [switch]$Servers,        # lista de servers de internet (ver abajo)
     [switch]$StreamList,     # con -Servers: una direccion por linea apenas llega
     [string]$ServerFilter = 'gamedir=left4dead2,empty=1,notfull=1,gametagsand=versus',
+    [switch]$RpTest,        # prueba de rich presence (ver abajo)
+    [ValidateSet('write', 'read')][string]$RpMode = 'read',
+    [string]$RpLog = '',
     [int]$ParentPid = 0
 )
 
@@ -28,6 +31,244 @@ if ([IntPtr]::Size -ne 4) { throw 'Hay que correrlo con PowerShell de 32 bits' }
 $env:SteamAppId = $AppId
 $env:SteamGameId = $AppId
 
+# -RpTest: prueba de "rich presence" (un dato propio de la app en tu estado de Steam, que ven tus amigos).
+# Solo para pruebas: lo abre la app con Ctrl+Shift+P en una consola visible. -RpMode write (el que escribe)
+# o read (el amigo que lee), -RpLog = archivo donde queda todo anotado. Se cierra con Q.
+if ($RpTest) {
+    try { $host.UI.RawUI.WindowTitle = 'Buscador de versus - prueba de Steam' } catch {}
+    if (-not (Get-Process left4dead2 -ErrorAction SilentlyContinue)) {
+        Write-Host 'AbrÃ­ L4D2 primero: la prueba tiene que ser con el juego abierto.' -ForegroundColor Yellow
+        Write-Host 'ApretÃ¡ Enter para cerrar.'; [void](Read-Host); exit 1
+    }
+    if (-not $RpLog) { $RpLog = Join-Path $PSScriptRoot 'prueba-steam.log' }
+    Write-Host ($(if ($RpMode -eq 'write') { 'Prueba de Steam: ESCRIBIR (el que lidera).' } else { 'Prueba de Steam: LEER (el amigo).' })) -ForegroundColor Cyan
+    Write-Host 'Dejala abierta mientras jugÃ¡s. Q (con esta ventana al frente) la termina; M marca un momento.' -ForegroundColor Cyan
+    Write-Host ''
+    Add-Type -TypeDefinition @"
+using System;
+using System.IO;
+using System.Text;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class RpTest {
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryW(string p);
+    [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr h, string n);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_Init();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_Void();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_Iface();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate ulong D_SteamId(IntPtr self);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int D_Count(IntPtr self, int flags);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate ulong D_ByIndex(IntPtr self, int i, int flags);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_Game(IntPtr self, ulong id, IntPtr info);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_Name(IntPtr self, ulong id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_SetRp(IntPtr self, IntPtr key, IntPtr val);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_GetRp(IntPtr self, ulong id, IntPtr key);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int D_RpCount(IntPtr self, ulong id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_RpKey(IntPtr self, ulong id, int i);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_ReqRp(IntPtr self, ulong id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int D_Pipe();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_PipeVoid(int pipe);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_NextCb(int pipe, IntPtr msg);
+
+    const string KEY = "bdv_test";
+    static IntPtr h;
+    static StreamWriter logw;
+    static T F<T>(string n) where T : class {
+        IntPtr p = GetProcAddress(h, n);
+        if (p == IntPtr.Zero) throw new Exception("falta " + n + " en steam_api.dll");
+        return Marshal.GetDelegateForFunctionPointer(p, typeof(T)) as T;
+    }
+    static string Utf8(IntPtr p) {
+        if (p == IntPtr.Zero) return "";
+        int len = 0; while (Marshal.ReadByte(p, len) != 0 && len < 1024) len++;
+        byte[] buf = new byte[len]; Marshal.Copy(p, buf, 0, len);
+        return Encoding.UTF8.GetString(buf);
+    }
+    static IntPtr Str(string s) {
+        byte[] b = Encoding.UTF8.GetBytes(s + "\0");
+        IntPtr p = Marshal.AllocHGlobal(b.Length); Marshal.Copy(b, 0, p, b.Length); return p;
+    }
+    static void Log(string s, ConsoleColor c) {
+        string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + s;
+        Console.ForegroundColor = c; Console.WriteLine(line); Console.ResetColor();
+        logw.WriteLine(line); logw.Flush();
+    }
+    static long NowMs() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds; }
+    static bool QuitPressed() {
+        try {
+            while (Console.KeyAvailable) {
+                var k = Console.ReadKey(true).Key;
+                if (k == ConsoleKey.Q) return true;
+                if (k == ConsoleKey.M) Log("===== MARCA (tocaste M) =====", ConsoleColor.Magenta);
+            }
+        } catch { }
+        return false;
+    }
+
+    static IntPtr fr;
+    static D_GetRp getRp; static D_RpCount rpCount; static D_RpKey rpKey;
+    static SortedDictionary<string, string> Snapshot(ulong id) {
+        var d = new SortedDictionary<string, string>();
+        int n = rpCount(fr, id);
+        for (int i = 0; i < n; i++) {
+            string k = Utf8(rpKey(fr, id, i));
+            IntPtr kp = Str(k);
+            try { d[k] = Utf8(getRp(fr, id, kp)); } finally { Marshal.FreeHGlobal(kp); }
+        }
+        return d;
+    }
+    static string Show(SortedDictionary<string, string> d) {
+        if (d.Count == 0) return "(vacio)";
+        var sb = new StringBuilder();
+        foreach (var kv in d) sb.Append(sb.Length > 0 ? " | " : "").Append(kv.Key).Append('=').Append(kv.Value);
+        return sb.ToString();
+    }
+    static void Diff(string who, SortedDictionary<string, string> a, SortedDictionary<string, string> b) {
+        foreach (var kv in b) {
+            string old;
+            if (!a.TryGetValue(kv.Key, out old)) Log(who + " + " + kv.Key + " = " + kv.Value, ConsoleColor.Gray);
+            else if (old != kv.Value) Log(who + " ~ " + kv.Key + " = " + kv.Value + "   (antes: " + old + ")", ConsoleColor.Gray);
+        }
+        foreach (var kv in a) if (!b.ContainsKey(kv.Key)) Log(who + " - " + kv.Key + " (se borro)", kv.Key == KEY ? ConsoleColor.Red : ConsoleColor.Gray);
+    }
+
+    public static void Run(string dll, string mode, int every, int seconds, bool keep, string logPath) {
+        logw = new StreamWriter(logPath, true, new UTF8Encoding(false));
+        logw.WriteLine(""); logw.WriteLine("===== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " modo " + mode + " =====");
+        h = LoadLibraryW(dll);
+        if (h == IntPtr.Zero) throw new Exception("no pude cargar " + dll);
+        F<D_Void>("SteamAPI_ManualDispatch_Init")();
+        if (!F<D_Init>("SteamAPI_Init")()) throw new Exception("No me pude conectar a Steam (tiene que estar abierto)");
+        var shutdown = F<D_Void>("SteamAPI_Shutdown");
+        try {
+            int pipe = F<D_Pipe>("SteamAPI_GetHSteamPipe")();
+            var runFrame = F<D_PipeVoid>("SteamAPI_ManualDispatch_RunFrame");
+            var nextCb = F<D_NextCb>("SteamAPI_ManualDispatch_GetNextCallback");
+            var freeCb = F<D_PipeVoid>("SteamAPI_ManualDispatch_FreeLastCallback");
+            IntPtr cbMsg = Marshal.AllocHGlobal(32);
+            fr = F<D_Iface>("SteamAPI_SteamFriends_v017")();
+            IntPtr us = F<D_Iface>("SteamAPI_SteamUser_v021")();
+            ulong me = F<D_SteamId>("SteamAPI_ISteamUser_GetSteamID")(us);
+            var name = F<D_Name>("SteamAPI_ISteamFriends_GetFriendPersonaName");
+            var setRp = F<D_SetRp>("SteamAPI_ISteamFriends_SetRichPresence");
+            getRp = F<D_GetRp>("SteamAPI_ISteamFriends_GetFriendRichPresence");
+            rpCount = F<D_RpCount>("SteamAPI_ISteamFriends_GetFriendRichPresenceKeyCount");
+            rpKey = F<D_RpKey>("SteamAPI_ISteamFriends_GetFriendRichPresenceKeyByIndex");
+            var reqRp = F<D_ReqRp>("SteamAPI_ISteamFriends_RequestFriendRichPresence");
+            var count = F<D_Count>("SteamAPI_ISteamFriends_GetFriendCount");
+            var byIdx = F<D_ByIndex>("SteamAPI_ISteamFriends_GetFriendByIndex");
+            var game = F<D_Game>("SteamAPI_ISteamFriends_GetFriendGamePlayed");
+            IntPtr info = Marshal.AllocHGlobal(32);
+            Func<ulong, bool> inL4d = (id) => {
+                for (int k = 0; k < 32; k++) Marshal.WriteByte(info, k, 0);
+                return game(fr, id, info) && ((ulong)Marshal.ReadInt64(info, 0) & 0xFFFFFF) == 550;
+            };
+            Log("Conectado a Steam como " + Utf8(name(fr, me)) + ". Q para salir, M para marcar un momento.", ConsoleColor.Cyan);
+            DateTime end = DateTime.Now.AddSeconds(seconds);
+
+            if (mode == "write") {
+                var before = Snapshot(me);
+                Log("Tu estado ANTES de escribir (lo que pone el juego): " + Show(before), ConsoleColor.Cyan);
+                IntPtr kp = Str(KEY);
+                int n = 0, wipes = 0;
+                DateTime lastSet = DateTime.MinValue;
+                var prev = before;
+                bool wiped = false;
+                string lastWhere = null;
+                DateTime lastReq = DateTime.MinValue;
+                while (DateTime.Now < end && !QuitPressed()) {
+                    runFrame(pipe);
+                    while (nextCb(pipe, cbMsg)) {
+                        if (Marshal.ReadInt32(cbMsg, 4) == 336) {   // FriendRichPresenceUpdate_t { uint64 steamId; uint32 appId }
+                            IntPtr prm = Marshal.ReadIntPtr(cbMsg, 8);
+                            if (prm != IntPtr.Zero && (ulong)Marshal.ReadInt64(prm, 0) == me)
+                                Log("Steam mando tu estado de nuevo: " + Show(Snapshot(me)), ConsoleColor.DarkCyan);
+                        }
+                        freeCb(pipe);
+                    }
+                    // Pedirle a Steam tu propio estado cada 10 s, por si lo que leemos es una copia vieja
+                    if ((DateTime.Now - lastReq).TotalSeconds >= 10) { reqRp(fr, me); lastReq = DateTime.Now; }
+                    // Donde estas segun Steam (lo mismo que usa la app para seguir): asi se ve si el juego cambio de sala/partida
+                    string w = "afuera";
+                    for (int k = 0; k < 32; k++) Marshal.WriteByte(info, k, 0);
+                    if (game(fr, me, info)) {
+                        uint ip = (uint)Marshal.ReadInt32(info, 8);
+                        ulong lob = (ulong)Marshal.ReadInt64(info, 16);
+                        w = "server " + (ip == 0 ? "-" : ((ip >> 24) & 255) + "." + ((ip >> 16) & 255) + "." + ((ip >> 8) & 255) + "." + (ip & 255) + ":" + (ushort)Marshal.ReadInt16(info, 12))
+                            + ", sala " + (lob == 0 ? "-" : lob.ToString());
+                    }
+                    if (w != lastWhere) { Log("Donde estas: " + w, ConsoleColor.Yellow); lastWhere = w; }
+                    if ((DateTime.Now - lastSet).TotalSeconds >= every || (wiped && keep)) {
+                        string val = "t=" + NowMs() + ";n=" + (++n);
+                        IntPtr vp = Str(val);
+                        bool ok;
+                        try { ok = setRp(fr, kp, vp); } finally { Marshal.FreeHGlobal(vp); }
+                        Log((wiped ? "REESCRIBO " : "Escribo ") + KEY + " = " + val + (ok ? "  (Steam lo acepto)" : "  (Steam lo RECHAZO)"), ok ? ConsoleColor.Green : ConsoleColor.Red);
+                        lastSet = DateTime.Now; wiped = false;
+                    }
+                    var now = Snapshot(me);
+                    Diff("[yo]", prev, now);
+                    if (prev.ContainsKey(KEY) && !now.ContainsKey(KEY)) { wipes++; wiped = true; Log("El dato se borro (vez " + wipes + ")", ConsoleColor.Red); }
+                    prev = now;
+                    System.Threading.Thread.Sleep(250);
+                }
+                Log("Fin. Veces que se borro el dato: " + wipes + ". Estado final: " + Show(prev), ConsoleColor.Cyan);
+            } else {
+                var known = new Dictionary<ulong, SortedDictionary<string, string>>();
+                var names = new Dictionary<ulong, string>();
+                DateTime lastScan = DateTime.MinValue;
+                while (DateTime.Now < end && !QuitPressed()) {
+                    bool cbRp = false;
+                    runFrame(pipe);
+                    while (nextCb(pipe, cbMsg)) {
+                        if (Marshal.ReadInt32(cbMsg, 4) == 336) cbRp = true;   // FriendRichPresenceUpdate_t
+                        freeCb(pipe);
+                    }
+                    if ((DateTime.Now - lastScan).TotalSeconds >= 5) {
+                        lastScan = DateTime.Now;
+                        int fc = count(fr, 4);
+                        for (int i = 0; i < fc; i++) {
+                            ulong id = byIdx(fr, i, 4);
+                            if (!inL4d(id) || known.ContainsKey(id)) continue;
+                            names[id] = Utf8(name(fr, id));
+                            reqRp(fr, id);
+                            known[id] = new SortedDictionary<string, string>();
+                            Log("Amigo jugando L4D2: " + names[id] + " (pido su estado)", ConsoleColor.Cyan);
+                        }
+                        if (known.Count == 0 && lastScan.Second < 5) Log("Ningun amigo con L4D2 abierto todavia...", ConsoleColor.DarkGray);
+                    }
+                    foreach (var id in new List<ulong>(known.Keys)) {
+                        var now = Snapshot(id);
+                        string oldV, newV;
+                        known[id].TryGetValue(KEY, out oldV); now.TryGetValue(KEY, out newV);
+                        Diff("[" + names[id] + "]", known[id], now);
+                        if (newV != null && newV != oldV && newV.StartsWith("t=")) {
+                            long t; string ts = newV.Substring(2).Split(';')[0];
+                            if (long.TryParse(ts, out t))
+                                Log("  -> LLEGO el dato de " + names[id] + ": demora " + (NowMs() - t) + " ms" + (cbRp ? " (con aviso de Steam)" : ""), ConsoleColor.Green);
+                        }
+                        known[id] = now;
+                    }
+                    System.Threading.Thread.Sleep(100);
+                }
+                Log("Fin.", ConsoleColor.Cyan);
+            }
+        } finally { shutdown(); logw.Close(); }
+    }
+}
+"@
+    try { [RpTest]::Run($Dll, $RpMode, 20, 1800, ($RpMode -eq 'write'), $RpLog) } catch {
+        $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        Write-Host "ERROR: $($e.Message)" -ForegroundColor Red
+    }
+    Write-Host ''
+    Write-Host "Listo. El resultado quedÃ³ en: $RpLog" -ForegroundColor Green
+    try { Start-Process explorer.exe "/select,`"$RpLog`"" } catch {}
+    Write-Host 'MandÃ¡ ese archivo a quien te pidiÃ³ la prueba. ApretÃ¡ Enter para cerrar.'
+    [void](Read-Host)
+    exit 0
+}
 # -Watch: queda corriendo y cada 1 s mira en el cliente de Steam (sin internet ni API key) en que server
 # y lobby de L4D2 estan tus amigos y vos. Escribe una linea JSON cuando algo cambia (y cada 10 s).
 # Se cierra solo cuando se cierra el juego o la app que lo lanzo: mientras corre, Steam lo cuenta como
