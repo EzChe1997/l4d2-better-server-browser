@@ -1610,12 +1610,17 @@ function Invoke-Join([string]$link) {
 # Sos el líder de un grupo y tocaste Unirme: avisar a tu grupo adónde vas, para que entren al instante
 # (sin esto, sus apps se enteran cuando Steam les pasa dónde estás: 1-3 s más la confirmación de 2 s).
 # Un solo mensaje por clic, por la misma vía que los avisos del grupo.
+# PRUEBA (v16): el mismo aviso viaja también por tu estado de Steam ("rich presence", solo lo ven tus amigos),
+# escrito por el vigía. La app del que sigue anota cuánto tardó cada camino y va con el que llega primero.
 function Send-GoSignal([string]$link) {
-    if (-not $script:me -or $script:groupLeader -or $script:groupCount -lt 2 -or (Test-NtfyPaused) -or $Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
+    if (-not $script:me -or $script:groupLeader -or $Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
     $go = if ($link -match '^steam://joinlobby/550/(\d+)') { "lobby:$($Matches[1])" } elseif ($link -match '^steam://connect/(\d{1,3}(?:\.\d{1,3}){3}:\d+)$') { "connect:$($Matches[1])" } else { '' }
     if (-not $go) { return }
+    $t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (Send-WatcherCommand "RP $go|$t") { Write-AppLog "Aviso por Steam: $go" }
+    if ($script:groupCount -lt 2 -or (Test-NtfyPaused)) { return }
     $script:goSent++
-    Start-Async "go$($script:goSent)" { param($me, $go) Send-FollowSignal $me '' -Go $go } @($script:me, $go) {
+    Start-Async "go$($script:goSent)" { param($me, $go, $t) Send-FollowSignal $me '' -Go $go -T $t } @($script:me, $go, $t) {
         param($res, $err)
         if ($err) { Write-AppLog "No pude avisarle a tu grupo adónde vas: $err"; Set-NtfyError $err }
     }
@@ -1969,7 +1974,30 @@ function Receive-GroupLine([string]$line) {
     # Al conectar llegan de golpe los avisos de los últimos 20 min: se aplican todos juntos
     $groupApply.Stop(); $groupApply.Start()
     # El líder tocó Unirme: ir ya (solo avisos recientes: al reconectar llegan también los viejos)
-    if ($d.go -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$m.time) -le 20) { Invoke-LeaderGo $h ([string]$d.go) ([string]$m.id) }
+    if ($d.go -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$m.time) -le 20) { Receive-GoSignal 'ntfy' $h ([string]$d.go) ([long]$d.t) ([string]$m.id) }
+}
+# El aviso del líder llega por dos caminos (ntfy y Steam). Se va con el primero y se anota cuánto tardó
+# cada uno. La diferencia entre los dos no depende de que los relojes de las PCs coincidan.
+$script:goRace = @{}
+function Receive-GoSignal([string]$via, [string]$h, [string]$go, [long]$sent, [string]$id) {
+    # Solo interesan los avisos de a quien seguís (o de quien encabeza tu grupo); los de otros se ignoran
+    if (-not $script:groupLeader) { return }
+    $lh = Get-SidHash $script:groupLeader
+    $root = try { Get-PartyRoot $lh $script:partyMap } catch { '' }
+    if ($h -ne $lh -and $h -ne $root) { return }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    foreach ($k in @($script:goRace.Keys)) { if ($now - $script:goRace[$k].At -gt 300000) { $script:goRace.Remove($k) } }
+    $who = if ($h -eq $lh) { Get-FriendName $script:groupLeader } else { 'el que encabeza tu grupo' }
+    $delay = if ($sent) { "$($now - $sent) ms desde el clic" } else { 'sin hora (versión vieja)' }
+    $key = "$h|$go|$sent"
+    $r = $script:goRace[$key]
+    if ($r) {
+        Write-AppLog ("Carrera del aviso: $via llegó $($now - $r.At) ms DESPUÉS que $($r.First) ($delay). [$who, $go]")
+        return
+    }
+    $script:goRace[$key] = @{ First = $via; At = $now }
+    Write-AppLog ("Carrera del aviso: $via llegó PRIMERO ($delay). [$who, $go]")
+    Invoke-LeaderGo $h $go $id
 }
 # Aviso "voy para allá" del líder (o de quien encabeza la cadena del grupo). Solo se aceptan destinos con
 # forma de sala (número) o de server (ip:puerto): nada más que eso se le puede mandar al juego.
@@ -2140,8 +2168,9 @@ $script:steamNow = $null
 $script:watchFails = 0
 function Start-Watcher {
     try {
-        $h = Start-LobbyHelper $here ("-Watch -ParentPid $PID") -Stream
+        $h = Start-LobbyHelper $here ("-Watch -ParentPid $PID") -Stream -Stdin
         $script:watch = @{ Proc = $h.Proc; Started = Get-Date }
+        $script:rpGoSeen = @{}
         $script:watch.Reader = [L4dLines]::FromReader($h.Proc.StandardOutput, $form,
             [Action[string]] { param($line) Receive-WatchLine $line },
             [Action[string]] { param($err) Stop-Watcher })
@@ -2197,10 +2226,33 @@ function Get-RecentAgo([string]$addr) {
     return [pscustomobject]@{ Text = $txt; Minutes = $min }
 }
 
+# Órdenes al vigía (escribir tu estado de Steam). $false si el vigía no está corriendo (juego cerrado).
+function Send-WatcherCommand([string]$cmd) {
+    $w = $script:watch
+    if (-not $w -or $w.Proc.HasExited) { return $false }
+    try { $w.Proc.StandardInput.WriteLine($cmd); $w.Proc.StandardInput.Flush(); return $true } catch { return $false }
+}
+# Avisos "voy para allá" que tus amigos dejaron en su estado de Steam. Solo cuenta uno que CAMBIA mientras
+# mirás: el que ya estaba al abrir el juego es viejo.
+$script:rpGoSeen = @{}
+function Receive-SteamGo($now) {
+    foreach ($f in @($now.friends)) {
+        $id = [string]$f.id; $v = [string]$f.go
+        $known = $script:rpGoSeen.ContainsKey($id)
+        $prev = $script:rpGoSeen[$id]; $script:rpGoSeen[$id] = $v
+        if (-not $known -or -not $v -or $v -eq $prev) { continue }
+        if ($v -notmatch '^((?:lobby:\d{1,20})|(?:connect:\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}))\|(\d{10,15})$') { continue }
+        $go = $Matches[1]; $sent = [long]$Matches[2]
+        if ([math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $sent) -gt 60000) { Write-AppLog "Aviso por Steam muy viejo o con el reloj corrido, lo ignoro: $v"; continue }
+        Receive-GoSignal 'Steam' (Get-SidHash $id) $go $sent "rp:$v"
+    }
+}
 function Receive-WatchLine([string]$line) {
     if ($line -like 'ERROR:*') { Write-AppLog "Vigía de Steam: $line"; return }
+    if ($line -like 'RPSET:*') { if ($line -notlike 'RPSET:ok:*') { Write-AppLog "Steam no aceptó el aviso: $line" }; return }
     if (-not $line.StartsWith('{')) { return }
     try { $now = $line | ConvertFrom-Json } catch { return }
+    Receive-SteamGo $now
     $before = $script:steamNow
     $script:steamNow = $now
     # Saliste de un server: anotar cuándo (para la etiqueta "ESTUVISTE HACE ...")

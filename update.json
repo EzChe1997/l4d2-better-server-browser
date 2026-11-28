@@ -1,12 +1,12 @@
 {
-    "version":  15,
-    "notes":  "Herramienta de pruebas oculta (Ctrl+Shift+P) para probar el estado de Steam entre amigos. Sin cambios visibles.",
-    "date":  "2026-11-28 10:25",
+    "version":  16,
+    "notes":  "Al tocar Unirme, el aviso a tu grupo sale tambien por tu estado de Steam (solo lo ven tus amigos), ademas de ntfy. Se usa el que llegue primero y se anota cuanto tardo cada uno.",
+    "date":  "2026-11-28 10:38",
     "files":  {
-                  "finder.ps1":  "0d8659f61e75162823a6ab562f3624318986886d238860e58f5e7115454795e0",
-                  "ui.ps1":  "bed26a9946f0008c0ab0cbe144554cd39dde492b5a7c2d89add985dea120a391",
+                  "finder.ps1":  "63745ceb9ca0f5ab2f554dc46c9c7747c339c4b14cc0e8c9836d366dbe3597a9",
+                  "ui.ps1":  "a38c62289490dc40760ca93b01209646ccdc4c3d3f82ebd2b8503c33af36b9a7",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
-                  "lobbies.ps1":  "4ccdccf01ad8e36b71dad366f734c2a9a4cfb5e65db7d2a4a7dc1de6f41877c3",
+                  "lobbies.ps1":  "6dda702ba86f041b3fa945f33d6270c69613e0e8fa7f9f42e1589492b6b56287",
                   "Buscar versus.bat":  "608546897db095fcb0bc007ee31048185cddc1d8862f04cc2a74e0318628fcb6"
               }
 }

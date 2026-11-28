@@ -296,6 +296,12 @@ public static class L4dWatch {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_NextCb(int pipe, IntPtr msg);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_ReqLobby(IntPtr self, ulong lobby);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_LobbyData(IntPtr self, ulong lobby, [MarshalAs(UnmanagedType.LPStr)] string key);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_SetRp(IntPtr self, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPStr)] string val);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_GetRp(IntPtr self, ulong id, [MarshalAs(UnmanagedType.LPStr)] string key);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_ReqRp(IntPtr self, ulong id);
+    // Dato propio de la app en tu estado de Steam ("rich presence", solo lo ven tus amigos): adónde vas al tocar
+    // Unirme ("lobby:<id>|<hora ms>" o "connect:<ip:puerto>|<hora ms>"). La app se lo pide al vigía por stdin.
+    const string GO_KEY = "bdv_go";
     static IntPtr h;
     static T F<T>(string n) where T : class {
         IntPtr p = GetProcAddress(h, n);
@@ -352,6 +358,17 @@ public static class L4dWatch {
             var seenLobbies = new List<ulong>();
             var askedAt = new Dictionary<ulong, DateTime>();
             IntPtr info = Marshal.AllocHGlobal(32);
+            var setRp = F<D_SetRp>("SteamAPI_ISteamFriends_SetRichPresence");
+            var getRp = F<D_GetRp>("SteamAPI_ISteamFriends_GetFriendRichPresence");
+            var reqRp = F<D_ReqRp>("SteamAPI_ISteamFriends_RequestFriendRichPresence");
+            var rpAsked = new HashSet<ulong>();
+            bool rpWritten = false;
+            // Órdenes de la app (una por línea): "RP <valor>" escribe adónde vas; "RP" solo lo borra.
+            var cmds = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var reader = new System.Threading.Thread(() => {
+                try { string l; while ((l = Console.In.ReadLine()) != null) cmds.Enqueue(l); } catch { }
+            });
+            reader.IsBackground = true; reader.Start();
             // FriendGameInfo_t: uint64 gameId, uint32 ip, uint16 port, uint16 queryPort, uint64 lobby
             Func<ulong, string> where = (id) => {
                 for (int k = 0; k < 32; k++) Marshal.WriteByte(info, k, 0);
@@ -363,20 +380,35 @@ public static class L4dWatch {
                 ulong lobby = (ulong)Marshal.ReadInt64(info, 16);
                 if (lobby != 0 && !seenLobbies.Contains(lobby)) seenLobbies.Add(lobby);
                 string srv = ip == 0 ? "" : ((ip >> 24) & 255) + "." + ((ip >> 16) & 255) + "." + ((ip >> 8) & 255) + "." + (ip & 255) + ":" + port;
-                return "\"server\":\"" + srv + "\",\"lobby\":\"" + (lobby == 0 ? "" : lobby.ToString()) + "\"";
+                string go = "";
+                if (id != me) {
+                    if (!rpAsked.Contains(id)) { rpAsked.Add(id); reqRp(fr, id); }
+                    go = Utf8(getRp(fr, id, GO_KEY));
+                }
+                return "\"server\":\"" + srv + "\",\"lobby\":\"" + (lobby == 0 ? "" : lobby.ToString()) + "\",\"go\":\"" + Esc(go) + "\"";
             };
             string last = null;
             DateTime lastCheck = DateTime.MinValue, lastAlive = DateTime.MinValue, noGameSince = DateTime.MaxValue;
             while (true) {
                 bool changed = false;
+                string cmd;
+                while (cmds.TryDequeue(out cmd)) {
+                    if (cmd != "RP" && !cmd.StartsWith("RP ")) continue;
+                    string val = cmd.Length > 3 ? cmd.Substring(3).Trim() : "";
+                    if (val.Length > 200) continue;
+                    bool ok = setRp(fr, GO_KEY, val);
+                    rpWritten = rpWritten || val != "";
+                    Console.Out.WriteLine("RPSET:" + (ok ? "ok" : "fallo") + ":" + Esc(val)); Console.Out.Flush();
+                }
                 runFrame(pipe);
                 while (nextCb(pipe, cbMsg)) {
                     int cbId = Marshal.ReadInt32(cbMsg, 4);
-                    if (cbId == 304 || cbId == 505) changed = true;   // PersonaStateChange_t, LobbyDataUpdate_t
+                    // PersonaStateChange_t, LobbyDataUpdate_t, FriendRichPresenceUpdate_t
+                    if (cbId == 304 || cbId == 505 || cbId == 336) changed = true;
                     freeCb(pipe);
                 }
                 // Por las dudas (avisos que Steam no manda, p. ej. algunos cambios de sala) se revisa igual cada 2 s
-                if (!changed && (DateTime.Now - lastCheck).TotalMilliseconds < 2000) { System.Threading.Thread.Sleep(100); continue; }
+                if (!changed && (DateTime.Now - lastCheck).TotalMilliseconds < 2000) { System.Threading.Thread.Sleep(50); continue; }
                 lastCheck = DateTime.Now;
                 if ((DateTime.Now - lastAlive).TotalSeconds >= 1) {
                     lastAlive = DateTime.Now;
@@ -420,6 +452,8 @@ public static class L4dWatch {
                     last = line;
                 }
             }
+            // El dato queda guardado en Steam aunque el vigía se cierre: borrarlo para que nadie siga un aviso viejo
+            if (rpWritten) { setRp(fr, GO_KEY, ""); runFrame(pipe); System.Threading.Thread.Sleep(300); }
         } finally { shutdown(); }
     }
 }
