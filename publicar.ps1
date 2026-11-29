@@ -8,7 +8,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $here
 $keyFile = Join-Path $env:LOCALAPPDATA 'l4d2-finder\update-key.xml'
 if (-not (Test-Path $keyFile)) { throw "No encuentro la clave para firmar ($keyFile). Sin ella tus amigos rechazan las actualizaciones." }
-$files = @('finder.ps1', 'ui.ps1', 'vpk.ps1', 'lobbies.ps1', 'Buscar versus.bat')
+$files = @('finder.ps1', 'ui.ps1', 'vpk.ps1', 'lobbies.ps1')   # los que viajan firmados en la actualización
+$zipFiles = $files + 'Queue 4 Dead.bat', 'LICENSE'                   # el .bat solo va en el zip (la app lo crea sola al actualizarse)
 
 # Direccion de GitHub (sale del repositorio)
 $remote = (git remote get-url origin 2>$null)
@@ -38,11 +39,12 @@ $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
 $rsa.FromXmlString([IO.File]::ReadAllText($keyFile))
 [IO.File]::WriteAllText((Join-Path $here 'update.sig'), [Convert]::ToBase64String($rsa.SignData($manBytes, 'SHA256')))
 
-# 3) Zip para pasarle a amigos nuevos (sin la API key ni tu configuracion)
-Compress-Archive -Path $files -DestinationPath (Join-Path $here 'buscador-para-amigos.zip') -Force
+# 3) Zip para pasarle a amigos nuevos (sin tu configuracion)
+Remove-Item (Join-Path $here 'buscador-para-amigos.zip') -ErrorAction SilentlyContinue   # nombre viejo
+Compress-Archive -Path $zipFiles -DestinationPath (Join-Path $here 'queue-4-dead.zip') -Force
 
 # 4) Subir a GitHub
-git add -- $files update.json update.sig .gitignore .gitattributes publicar.ps1 'Publicar actualizacion.bat'
+git add -- $zipFiles update.json update.sig .gitignore .gitattributes publicar.ps1 'Publicar actualizacion.bat' .github/FUNDING.yml
 git commit -q -m "Version $ver$(if ($Notes) { ": $Notes" })"
 if (-not $NoPush) { git push -q origin main; if ($LASTEXITCODE) { throw 'No se pudo subir a GitHub (git push fallo).' } }
 Write-Host ''

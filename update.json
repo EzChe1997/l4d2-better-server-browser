@@ -1,12 +1,11 @@
 {
-    "version":  17,
-    "notes":  "Nuevo nombre: Queue 4 Dead. Interfaz renovada (filtros en chips, ajustes en la rueda, orden por ping o lugares), en inglés y español, y sin API key.",
-    "date":  "2026-11-28 13:12",
+    "version":  18,
+    "notes":  "Botón Apoyar (Cafecito y Ko-fi) abajo a la derecha. Prueba silenciosa: el aviso de Unirme también viaja directo por Steam P2P, para medir si es más rápido. Archivos con el nombre nuevo.",
+    "date":  "2026-11-29 02:18",
     "files":  {
-                  "finder.ps1":  "1dd550e9640c0e75cd3e8310b9f36d4b786a18c00b6a0f23acf101531aedab19",
-                  "ui.ps1":  "249ebbfe79a1ae6822fb131c95b150e8a85a0f224028afe21ea1fa98a56f066a",
+                  "finder.ps1":  "d23ee3b4922d0cdb64354670f11acbb52c74059ce955b10fff38ede57202c405",
+                  "ui.ps1":  "39aa656bdf44aac7db6ebfcbe25528e2a18579d3db593b6f909bded89d1cd12e",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
-                  "lobbies.ps1":  "3a933dcdc7127dff58aa53c425c846dc044d5b40addb8451521e1471e21d32d4",
-                  "Buscar versus.bat":  "608546897db095fcb0bc007ee31048185cddc1d8862f04cc2a74e0318628fcb6"
+                  "lobbies.ps1":  "a1bbb5a83c6942a7c1292cc4f6cc9d6781fa23c70c59ef0a5d7ed1e328232149"
               }
 }

@@ -112,6 +112,11 @@ GRANDE ({0})	LARGE ({0})
 GRUPO ARMADO ({0})	PREMADE ({0})
 HOST LOCAL	LOCAL HOST
 Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with Valve
+♥  Apoyar	♥  Support
+La app es y va a seguir siendo gratis. Si te sirve, podés invitarme un café.	The app is free and will stay free. If it helps you, you can buy me a coffee.
+Es gratis y lo va a seguir siendo. Si te sirve, invitame un café:	It's free and will stay free. If it helps you, buy me a coffee:
+Cafecito  ·  en pesos, desde Argentina	Cafecito  ·  in pesos, from Argentina
+Ko-fi  ·  en dólares, desde otros países	Ko-fi  ·  in dollars, from anywhere else
 Host local	Local host
 Ideales primero	Best match first
 Idioma	Language
@@ -174,7 +179,6 @@ Pidiendo la lista de servidores a Steam...	Asking Steam for the server list...
 Pidiéndole a Steam las salas de espera de {0}...	Asking Steam for {0} lobbies...
 Ping máx.	Max ping
 Ping máximo	Max ping
-Português (em breve)	Português (soon)
 Primero donde seguro quedan en el mismo equipo, después por ping.	Where you're sure to end up on the same team first, then by ping.
 Primero los ideales	Best match first
 Primero los que tienen más lugares libres (después, por ping).	Most free slots first (then by ping).
@@ -824,7 +828,7 @@ function New-FilterChip([string]$key, [string]$value) {
 # Muestra el menú de un chip debajo de él; el chip queda marcado mientras el menú está abierto
 $script:menuOwner = @{}
 $script:menuClosed = @{ Chip = $null; At = 0 }
-function Show-ChipMenu($chip, $menu) {
+function Show-ChipMenu($chip, $menu, [switch]$Up) {
     # Clic en el chip con su menú abierto: Windows cierra el menú al apretar el mouse y el clic llega
     # después al chip. Si ese mismo chip lo acaba de cerrar, el clic era para cerrarlo: no se reabre.
     if ($script:menuClosed.Chip -eq $chip -and ([Environment]::TickCount - $script:menuClosed.At) -lt 300) {
@@ -845,7 +849,9 @@ function Show-ChipMenu($chip, $menu) {
     }
     $script:menuOwner[$menu] = $chip
     $chip.Active = $true; $chip.Invalidate()
-    $menu.Show($chip, (New-Object Drawing.Point(0, ($chip.Height + 4))))
+    # -Up (botones de la barra de abajo): el menú se abre hacia arriba, alineado a la derecha del botón
+    if ($Up) { $menu.Show($chip, (New-Object Drawing.Point($chip.Width, -4)), [Windows.Forms.ToolStripDropDownDirection]::AboveLeft) }
+    else { $menu.Show($chip, (New-Object Drawing.Point(0, ($chip.Height + 4)))) }
 }
 
 # ---------------- ventana ----------------
@@ -948,7 +954,7 @@ $itemAutoUpd.CheckOnClick = $true; $itemAutoUpd.Checked = $settings.AutoUpdate -
 $itemAutoUpd.ToolTipText = (L "Instala las versiones nuevas de la app apenas la abrís.")
 $itemAutoUpd.add_CheckedChanged({ $settings.AutoUpdate = $itemAutoUpd.Checked })
 $itemLang = New-Object Windows.Forms.ToolStripMenuItem((L "Idioma"))
-foreach ($lg in @(@('es', 'Español'), @('en', 'English'), @('pt', (L 'Português (em breve)')))) {
+foreach ($lg in @(@('es', 'Español'), @('en', 'English'))) {
     $li = New-Object Windows.Forms.ToolStripMenuItem($lg[1])
     $li.Tag = $lg[0]; $li.Checked = $lg[0] -eq $script:lang; $li.Enabled = $lg[0] -ne 'pt'
     # Cambiar de idioma reinicia la app (los textos se arman una vez, al abrir)
@@ -967,6 +973,24 @@ $itemVersion.Enabled = $false
 $itemFan = New-Object Windows.Forms.ToolStripMenuItem((L "Herramienta de fans, sin relación con Valve"))
 $itemFan.Enabled = $false
 [void]$menuGear.Items.AddRange([Windows.Forms.ToolStripItem[]]@($itemAuto, $itemAutoUpd, $itemLang, (New-Object Windows.Forms.ToolStripSeparator), $itemCheckUpd, $itemVersion, $itemFan))
+
+# Donaciones (botón "Apoyar" de la barra de abajo): Cafecito (Argentina, en pesos) y Ko-fi (resto del mundo)
+$menuSupport = New-Object Windows.Forms.ContextMenuStrip
+$menuSupport.ShowCheckMargin = $false; $menuSupport.ShowImageMargin = $false
+$supportHead = New-Object Windows.Forms.ToolStripMenuItem((L "Es gratis y lo va a seguir siendo. Si te sirve, invitame un café:"))
+$supportHead.Enabled = $false
+[void]$menuSupport.Items.Add($supportHead)
+$supportLinks = @(@((L "Cafecito  ·  en pesos, desde Argentina"), 'https://cafecito.app/ezche'), @((L "Ko-fi  ·  en dólares, desde otros países"), 'https://ko-fi.com/ezche'))
+if ($script:lang -ne 'es') { [array]::Reverse($supportLinks) }   # en inglés, Ko-fi primero
+foreach ($sl in $supportLinks) {
+    $si = New-Object Windows.Forms.ToolStripMenuItem($sl[0])
+    $si.Tag = $sl[1]
+    $si.add_Click({
+            Write-AppLog "Apoyar: $($this.Tag)"
+            try { Start-Process ([string]$this.Tag) } catch { $status.Text = [string]$this.Tag }
+        })
+    [void]$menuSupport.Items.Add($si)
+}
 $btnGear.add_Click({ Show-ChipMenu $btnGear $menuGear })
 function Update-GameButton {
     $short = @{ versus = 'Versus'; mutation12 = (L "Versus realista"); mutation15 = (L "Versus supervivencia"); scavenge = (L "Búsqueda") }
@@ -1210,6 +1234,22 @@ function Update-Shortcut {
     if ($changed) { try { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden } catch {} }
 }
 Update-AppIcon
+
+# Lanzador con el nombre nuevo: "Buscar versus.bat" pasa a ser "Queue 4 Dead.bat". Lo escribe la app
+# (no viene en la actualización) y borra el viejo; los accesos directos no usan el .bat, así que no cambian.
+function Update-Launcher {
+    if ($Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
+    $new = Join-Path $here 'Queue 4 Dead.bat'
+    try {
+        if (-not (Test-Path $new)) {
+            [IO.File]::WriteAllText($new, "@echo off`r`nstart `"`" powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"%~dp0finder.ps1`"`r`n", (New-Object Text.ASCIIEncoding))
+            Write-AppLog "Lanzador creado: $new"
+        }
+        $old = Join-Path $here 'Buscar versus.bat'
+        if (Test-Path $old) { Remove-Item $old -Force; Write-AppLog "Archivo viejo borrado: $old" }
+    } catch { Write-AppLog "No pude renombrar el lanzador: $($_.Exception.Message)" }
+}
+Update-Launcher
 
 # Filtros
 $numParty = New-Object Windows.Forms.NumericUpDown
@@ -1550,10 +1590,26 @@ $status = New-Text (L "Elegí cuántos son y tocá Buscar.") $F.Small $C.Dim
 $status.Location = New-Object Drawing.Point(16, 7)
 $statusBar.Controls.Add($status)
 $btnRestart = New-FlatButton (L "Reiniciar") $C.Accent $C.AccentHi 220 24
-$btnRestart.Font = $F.Small; $btnRestart.Anchor = 'Top, Right'; $btnRestart.Visible = $false
-$btnRestart.Location = New-Object Drawing.Point(($form.ClientSize.Width - 236), 3)
-$statusBar.Width = $form.ClientSize.Width
-$statusBar.Controls.Add($btnRestart)
+$btnRestart.Font = $F.Small; $btnRestart.Visible = $false
+$btnRestart.Margin = New-Object Windows.Forms.Padding(0, 3, 10, 0)
+# Derecha de la barra: [Reiniciar (si hay versión nueva)] [♥ Apoyar] [vN]
+$statusRight = New-Object Windows.Forms.FlowLayoutPanel
+$statusRight.Dock = 'Right'; $statusRight.AutoSize = $true; $statusRight.WrapContents = $false
+$statusRight.BackColor = $C.Panel; $statusRight.Padding = New-Object Windows.Forms.Padding(0, 0, 12, 0)
+$btnSupport = New-Object L4dPill
+$btnSupport.Value = (L "♥  Apoyar"); $btnSupport.ValueFont = $F.Small; $btnSupport.Chevron = $false; $btnSupport.PadX = 10
+$btnSupport.ValueColor = $C.Orange; $btnSupport.Fill = $C.Panel; $btnSupport.Hover = $C.Card; $btnSupport.FillActive = $C.Card
+$btnSupport.Border = RGB 107 58 22; $btnSupport.BorderActive = $C.Orange
+$btnSupport.BackColor = $C.Panel; $btnSupport.Height = 22; $btnSupport.Cursor = 'Hand'
+$btnSupport.Margin = New-Object Windows.Forms.Padding(0, 4, 10, 0)
+$btnSupport.Fit()
+$tips.SetToolTip($btnSupport, (L "La app es y va a seguir siendo gratis. Si te sirve, podés invitarme un café."))
+$btnSupport.add_Click({ Show-ChipMenu $btnSupport $menuSupport -Up })
+$lblVer = New-Text "v$AppVersion" $F.Small $C.Dim
+$lblVer.Margin = New-Object Windows.Forms.Padding(0, 7, 0, 0)
+$statusRight.Controls.AddRange(@($btnRestart, $btnSupport, $lblVer))
+$statusBar.Controls.Add($statusRight)
+$statusRight.BringToFront()
 
 $form.Controls.Add($list)
 $form.Controls.Add($statusBar)
@@ -2366,6 +2422,10 @@ function Send-GoSignal([string]$link) {
     $go = if ($link -match '^steam://joinlobby/550/(\d+)') { "lobby:$($Matches[1])" } elseif ($link -match '^steam://connect/(\d{1,3}(?:\.\d{1,3}){3}:\d+)$') { "connect:$($Matches[1])" } else { '' }
     if (-not $go) { return }
     $t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    # PRUEBA (v18): tercer camino, mensaje directo por la red P2P de Steam a cada uno del grupo
+    $p2pTo = @($script:groupSids)
+    foreach ($sid in $p2pTo) { [void](Send-WatcherCommand "P2P $sid q4d|go|$t|$go") }
+    if ($p2pTo.Count) { Write-AppLog "Aviso por P2P de Steam a $($p2pTo.Count): $go" }
     if (Send-WatcherCommand "RP $go|$t") { Write-AppLog "Aviso por Steam: $go" }
     if ($script:groupCount -lt 2 -or (Test-NtfyPaused)) { return }
     $script:goSent++
@@ -2376,6 +2436,7 @@ function Send-GoSignal([string]$link) {
     Write-AppLog "Aviso a tu grupo: $go"
 }
 $script:goSent = 0
+$script:groupSids = @()
 
 function Copy-Link([string]$link) {
     $text = if ($link -like 'steam://connect/*') { $a = $link -replace '^steam://connect/'; ((L "{0}   (pegalo en Win+R)   o en la consola del juego: connect {1}") -f $link, $a) }
@@ -2649,6 +2710,7 @@ function Update-Group {
         else { $unknown++ }
     }
     if ($unknown) { [void]$members.Add([pscustomobject]@{ Sid = ''; Name = "+$unknown"; Leader = $false }) }
+    $script:groupSids = @($members | Where-Object { $_.Sid -and $_.Sid -ne $script:me } | ForEach-Object { [string]$_.Sid })   # para los mensajes P2P
     $n = $members.Count - [int][bool]$unknown + $unknown
     $leaderName = $members[0].Name
     if ($n -le 1) { $members[0].Leader = $false }   # solo: no hay a quién liderar
@@ -2996,8 +3058,40 @@ function Receive-SteamGo($now) {
         Receive-GoSignal 'Steam' (Get-SidHash $id) $go $sent "rp:$v"
     }
 }
+# PRUEBA (v18): mensajes directos entre las apps por la red P2P de Steam. Mensajes: "q4d|go|<hora del clic>|<destino>"
+# (el líder tocó Unirme), "q4d|hola" (el que sigue saluda al líder cada 2 min, así la conexión ya está abierta
+# cuando hace falta) y "q4d|hola2" (respuesta del líder). Todo queda anotado en eventos.log para comparar.
+$script:p2pSeen = @{}
+$script:p2pHelloAt = [datetime]::MinValue
+function Receive-P2PLine([string]$line) {
+    if ($line -eq 'P2PREADY') { Write-AppLog 'P2P de Steam: listo.'; return }
+    if ($line -like 'P2PERR:*' -or $line -like 'P2PSENDFAIL:*' -or $line -eq 'P2PSESSIONFAIL') { Write-AppLog "P2P de Steam: $line"; return }
+    if ($line -like 'P2PSESSION:*') {
+        $p = $line.Split(':'); Write-AppLog "P2P de Steam: $(Get-FriendName $p[1]) abrió conexión ($($p[2]))."; return
+    }
+    if ($line -notmatch '^P2PMSG:(\d{17})\|(.*)$') { return }
+    $from = $Matches[1]; $text = $Matches[2]
+    $who = Get-FriendName $from
+    if ($text -eq 'q4d|hola' -or $text -eq 'q4d|hola2') {
+        # Saludos: se anota solo el primero de cada amigo por sesión, para no llenar el log
+        if (-not $script:p2pSeen[$from]) { $script:p2pSeen[$from] = $true; Write-AppLog "P2P de Steam: llegó el saludo de $who (la conexión directa anda)." }
+        if ($text -eq 'q4d|hola' -and $script:groupSids -contains $from) { [void](Send-WatcherCommand "P2P $from q4d|hola2") }
+        return
+    }
+    if ($text -match '^q4d\|go\|(\d{10,15})\|((?:lobby:\d{1,20})|(?:connect:\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}))$') {
+        $sent = [long]$Matches[1]; $go = $Matches[2]
+        Receive-GoSignal 'P2P' (Get-SidHash $from) $go $sent "p2p:$sent"
+    }
+}
+# El que sigue saluda al líder cada 2 min mientras el juego está abierto (lo llama el lector del vigía)
+function Send-P2PHello {
+    if (-not $script:groupLeader -or ((Get-Date) - $script:p2pHelloAt).TotalSeconds -lt 120) { return }
+    if (Send-WatcherCommand "P2P $($script:groupLeader) q4d|hola") { $script:p2pHelloAt = Get-Date }
+}
 function Receive-WatchLine([string]$line) {
     if ($line -like 'ERROR:*') { Write-AppLog "Vigía de Steam: $line"; return }
+    if ($line -like 'P2P*') { Receive-P2PLine $line; return }
+    Send-P2PHello
     if ($line -like 'RPSET:*') { if ($line -notlike 'RPSET:ok:*') { Write-AppLog "Steam no aceptó el aviso: $line" }; return }
     if (-not $line.StartsWith('{')) { return }
     try { $now = $line | ConvertFrom-Json } catch { return }
@@ -3701,7 +3795,7 @@ function Request-Update([switch]$Manual) {
 }
 function Restart-App {
     $env:L4D2_RESTART = '1'   # la nueva espera a que esta se cierre (si no, se cerraría por "ya hay una abierta")
-    Start-Process -FilePath (Join-Path $here 'Buscar versus.bat') -WorkingDirectory $here
+    Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $here 'finder.ps1')`"" -WorkingDirectory $here -WindowStyle Hidden
     $form.Close()
 }
 $btnRestart.add_Click({ Restart-App })
@@ -3949,6 +4043,18 @@ if ($Screenshot) {
                     $bmp = New-Object Drawing.Bitmap($form.Width, $form.Height)
                     $form.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
                     $bmp.Save($Screenshot, [Drawing.Imaging.ImageFormat]::Png)
+                    # Pruebas: L4D2_SHOT_MENU=1 abre el menú de Apoyar, lo dibuja aparte y anota qué opciones tienen los menús
+                    if ($env:L4D2_SHOT_MENU) {
+                        Show-ChipMenu $btnSupport $menuSupport -Up
+                        for ($i = 0; $i -lt 10; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 25 }
+                        $mb = New-Object Drawing.Bitmap($menuSupport.Width, $menuSupport.Height)
+                        $menuSupport.DrawToBitmap($mb, (New-Object Drawing.Rectangle(0, 0, $menuSupport.Width, $menuSupport.Height)))
+                        $mb.Save("$Screenshot.menu.png", [Drawing.Imaging.ImageFormat]::Png)
+                        $dump = foreach ($m in $menuGear, $menuSupport) { @($m.Items | ForEach-Object { "$($_.Text) | visible=$($_.Visible)" }) + '---' }
+                        $dump += "apoyar: $($btnSupport.Bounds) dentro de $($statusRight.Bounds); menú $($menuSupport.Bounds); botón en pantalla $($btnSupport.PointToScreen([Drawing.Point]::Empty))"
+                        [IO.File]::WriteAllText("$Screenshot.menu.txt", ($dump -join "`r`n"), (New-Object Text.UTF8Encoding $true))
+                        $menuSupport.Close()
+                    }
                     $form.Close()
                 })
             $shot.Start()

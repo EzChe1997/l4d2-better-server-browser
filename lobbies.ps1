@@ -299,6 +299,17 @@ public static class L4dWatch {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_SetRp(IntPtr self, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPStr)] string val);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr D_GetRp(IntPtr self, ulong id, [MarshalAs(UnmanagedType.LPStr)] string key);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_ReqRp(IntPtr self, ulong id);
+    // PRUEBA (v18): mensajes directos entre las apps por la red P2P de Steam (ISteamNetworkingMessages),
+    // sin ningún servidor de por medio. Si algo falla, solo se apaga esto: el vigía sigue igual.
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_IdClear(IntPtr id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_IdSet(IntPtr id, ulong sid);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate ulong D_IdGet(IntPtr id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int D_Send(IntPtr self, IntPtr id, IntPtr data, uint size, int flags, int channel);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int D_Recv(IntPtr self, int channel, IntPtr outMsgs, int max);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] delegate bool D_Accept(IntPtr self, IntPtr id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_Release(IntPtr msg);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void D_Relay(IntPtr self);
+    const int P2P_CHANNEL = 7;   // canal propio de la app (el juego no lo usa)
     // Dato propio de la app en tu estado de Steam ("rich presence", solo lo ven tus amigos): adónde vas al tocar
     // Unirme ("lobby:<id>|<hora ms>" o "connect:<ip:puerto>|<hora ms>"). La app se lo pide al vigía por stdin.
     const string GO_KEY = "bdv_go";
@@ -363,6 +374,29 @@ public static class L4dWatch {
             var reqRp = F<D_ReqRp>("SteamAPI_ISteamFriends_RequestFriendRichPresence");
             var rpAsked = new HashSet<ulong>();
             bool rpWritten = false;
+            // P2P de Steam (prueba): mensajes "P2PMSG:<steamid del que lo mandó>|<texto>" hacia la app
+            IntPtr nm = IntPtr.Zero, ident = IntPtr.Zero, msgArr = IntPtr.Zero;
+            D_IdClear idClear = null; D_IdSet idSet = null; D_IdGet idGet = null; D_Send p2pSend = null;
+            D_Recv p2pRecv = null; D_Accept p2pAccept = null; D_Release msgRelease = null;
+            try {
+                nm = F<D_Iface>("SteamAPI_SteamNetworkingMessages_SteamAPI_v002")();
+                idClear = F<D_IdClear>("SteamAPI_SteamNetworkingIdentity_Clear");
+                idSet = F<D_IdSet>("SteamAPI_SteamNetworkingIdentity_SetSteamID64");
+                idGet = F<D_IdGet>("SteamAPI_SteamNetworkingIdentity_GetSteamID64");
+                p2pSend = F<D_Send>("SteamAPI_ISteamNetworkingMessages_SendMessageToUser");
+                p2pRecv = F<D_Recv>("SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel");
+                p2pAccept = F<D_Accept>("SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser");
+                msgRelease = F<D_Release>("SteamAPI_SteamNetworkingMessage_t_Release");
+                if (nm == IntPtr.Zero) throw new Exception("Steam no dio la interfaz de mensajes");
+                ident = Marshal.AllocHGlobal(256);   // SteamNetworkingIdentity (136 bytes)
+                msgArr = Marshal.AllocHGlobal(IntPtr.Size * 16);
+                IntPtr nu = F<D_Iface>("SteamAPI_SteamNetworkingUtils_SteamAPI_v004")();
+                if (nu != IntPtr.Zero) F<D_Relay>("SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess")(nu);   // prepara la red de Valve de antemano
+                Console.Out.WriteLine("P2PREADY"); Console.Out.Flush();
+            } catch (Exception ex) {
+                nm = IntPtr.Zero;
+                Console.Out.WriteLine("P2PERR:" + Esc(ex.Message)); Console.Out.Flush();
+            }
             // Órdenes de la app (una por línea): "RP <valor>" escribe adónde vas; "RP" solo lo borra.
             var cmds = new System.Collections.Concurrent.ConcurrentQueue<string>();
             var reader = new System.Threading.Thread(() => {
@@ -393,6 +427,22 @@ public static class L4dWatch {
                 bool changed = false;
                 string cmd;
                 while (cmds.TryDequeue(out cmd)) {
+                    // "P2P <steamid> <texto>": mandar un mensaje directo a un amigo
+                    if (cmd.StartsWith("P2P ")) {
+                        if (nm == IntPtr.Zero) continue;
+                        try {
+                            string[] parts = cmd.Split(new[] { ' ' }, 3);
+                            ulong to; if (parts.Length < 3 || !ulong.TryParse(parts[1], out to) || parts[2].Length > 300) continue;
+                            byte[] data = Encoding.UTF8.GetBytes(parts[2]);
+                            IntPtr buf = Marshal.AllocHGlobal(data.Length);
+                            Marshal.Copy(data, 0, buf, data.Length);
+                            idClear(ident); idSet(ident, to);
+                            int res = p2pSend(nm, ident, buf, (uint)data.Length, 8 | 32, P2P_CHANNEL);   // confiable + reabre la sesión si se cortó
+                            Marshal.FreeHGlobal(buf);
+                            if (res != 1) { Console.Out.WriteLine("P2PSENDFAIL:" + to + ":" + res); Console.Out.Flush(); }
+                        } catch (Exception ex) { Console.Out.WriteLine("P2PERR:" + Esc(ex.Message)); Console.Out.Flush(); }
+                        continue;
+                    }
                     if (cmd != "RP" && !cmd.StartsWith("RP ")) continue;
                     string val = cmd.Length > 3 ? cmd.Substring(3).Trim() : "";
                     if (val.Length > 200) continue;
@@ -405,7 +455,43 @@ public static class L4dWatch {
                     int cbId = Marshal.ReadInt32(cbMsg, 4);
                     // PersonaStateChange_t, LobbyDataUpdate_t, FriendRichPresenceUpdate_t
                     if (cbId == 304 || cbId == 505 || cbId == 336) changed = true;
+                    // SteamNetworkingMessagesSessionRequest_t: un amigo quiere mandarnos mensajes P2P. Se acepta
+                    // solo si es amigo tuyo (la app no recibe nada de desconocidos).
+                    if (cbId == 1251 && nm != IntPtr.Zero) {
+                        try {
+                            IntPtr prm = Marshal.ReadIntPtr(cbMsg, 8);
+                            ulong from = idGet(prm);
+                            bool friend = false;
+                            int nf = count(fr, 4);
+                            for (int i = 0; i < nf && !friend; i++) friend = byIdx(fr, i, 4) == from;
+                            bool ok = friend && p2pAccept(nm, prm);
+                            Console.Out.WriteLine("P2PSESSION:" + from + ":" + (friend ? (ok ? "aceptada" : "no se pudo aceptar") : "rechazada (no es amigo)")); Console.Out.Flush();
+                        } catch (Exception ex) { Console.Out.WriteLine("P2PERR:" + Esc(ex.Message)); Console.Out.Flush(); }
+                    }
+                    if (cbId == 1252) { Console.Out.WriteLine("P2PSESSIONFAIL"); Console.Out.Flush(); }   // SteamNetworkingMessagesSessionFailed_t
                     freeCb(pipe);
+                }
+                // Mensajes P2P que llegaron (se revisa en cada vuelta, cada 50 ms)
+                if (nm != IntPtr.Zero) {
+                    try {
+                        int got = p2pRecv(nm, P2P_CHANNEL, msgArr, 16);
+                        for (int i = 0; i < got; i++) {
+                            IntPtr m = Marshal.ReadIntPtr(msgArr, i * IntPtr.Size);
+                            // SteamNetworkingMessage_t: m_pData (0), m_cbSize (4), m_conn (8), m_identityPeer (16 con
+                            // alineación de 8; 12 si no). Se prueba 16 y, si no da un SteamID, 12.
+                            IntPtr data = Marshal.ReadIntPtr(m, 0);
+                            int size = Marshal.ReadInt32(m, 4);
+                            ulong from = idGet(m + 16);
+                            if ((from >> 52) != 0x011) from = idGet(m + 12);
+                            string text = "";
+                            if (data != IntPtr.Zero && size > 0 && size <= 300) {
+                                byte[] b = new byte[size]; Marshal.Copy(data, b, 0, size);
+                                text = Encoding.UTF8.GetString(b);
+                            }
+                            msgRelease(m);
+                            Console.Out.WriteLine("P2PMSG:" + from + "|" + Esc(text)); Console.Out.Flush();
+                        }
+                    } catch (Exception ex) { nm = IntPtr.Zero; Console.Out.WriteLine("P2PERR:" + Esc(ex.Message)); Console.Out.Flush(); }
                 }
                 // Por las dudas (avisos que Steam no manda, p. ej. algunos cambios de sala) se revisa igual cada 2 s
                 if (!changed && (DateTime.Now - lastCheck).TotalMilliseconds < 2000) { System.Threading.Thread.Sleep(50); continue; }
