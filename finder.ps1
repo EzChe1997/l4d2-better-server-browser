@@ -15,9 +15,7 @@ param(
     [switch]$HideValve,
     [string]$Screenshot,
     [string]$TestRules,
-    [switch]$TestSteam,
     [switch]$Lobbies,
-    [switch]$TestGroup,
     [switch]$Audit,
     [string]$View
 )
@@ -28,7 +26,7 @@ $keyFile = Join-Path $here 'apikey.txt'
 # ======================= actualizaciones automaticas =======================
 # La app se fija si hay una version nueva publicada en GitHub. El indice (update.json) va firmado
 # con una clave que solo tiene quien publica: si la firma no coincide, la actualizacion se ignora.
-$AppVersion = 18
+$AppVersion = 19
 $updateBase = 'https://raw.githubusercontent.com/EzChe1997/l4d2-better-server-browser/main'   # lo completa publicar.ps1 (https://raw.githubusercontent.com/<usuario>/<repo>/main)
 $updatePublicKey = '<RSAKeyValue><Modulus>3uVFz1ZH9ed0Zun/YcmPi4gk8EALr+R7/DYQY+Fz5NArgRYEo1iNfjNpBUn7G3R0Tliw5DjecmnM0/InLrFLJl2BgMmwJo0VBw4BJ/7qmQm1q7oJoZ0mjI8cgxynbgyhARnQY3i9lVnEGfwB3IOnYhire7XM6iFxui9b5fOd3npzorhJakLqdMdPLBc7BT5VE8E/MfeyhlhusGlKpgsB4QWY3U8WufkkE81E5bziCI1m3RYYUVeoqGukzfujshi2OwV9EBpAIWgDmdZNA3UBDwd6Q0ocq2/EvPfzzNZgNbeQObT+DutokxYEz2e8DlZU0ek46JsxTOFQShlNKoOeHUiXMfjfwUc3j6KqYRNUF1VV9xOzML2W9/+l73r6SnmrPVMItghOEzVivQgZ6gtk3Y901stV4yxTB+RFXO89EFbGYF4C2zhGvdssKxuWibjan9P5D6f/00E6uAb4ehy5MT5Cfj7Iy0Wqo8AmKTOFWOJU8BOjDOu7Odbgi8Xs6dNp</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
 # Los .bat no viajan en las actualizaciones: la v17 rechaza cualquier nombre que no conozca, así que la app
@@ -1007,16 +1005,8 @@ function Save-Settings($s) {
     try { [IO.File]::WriteAllText($settingsFile, ($s | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) } catch {}
 }
 
-function Get-Topic([string]$code) {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($code.Trim().ToLower()))
-    return 'l4d2vs-' + (($hash[0..11] | ForEach-Object { $_.ToString('x2') }) -join '')
-}
-
 # ======================= seguir a un amigo por Steam =======================
-# El que juega (con API key) le pregunta a Steam en que server/lobby esta y lo "transmite"
-# por ntfy.sh en un canal derivado de su SteamID. Los amigos solo escuchan: no necesitan key.
-# Lo transmitido: nombre de Steam, si esta jugando, IP del server y id del lobby.
+# Dónde está cada amigo y a quién sigue lo pasa Steam mientras el juego está abierto (lobbies.ps1 -Watch).
 
 function Get-MySteamId {
     $acc = (Get-ItemProperty 'HKCU:\Software\Valve\Steam\ActiveProcess' -ErrorAction SilentlyContinue).ActiveUser
@@ -1091,89 +1081,11 @@ function Get-SteamStatus([string]$key, [string[]]$ids) {
     return $out
 }
 
-# Un solo canal compartido para todos (ntfy.sh limita cuantos canales distintos se consultan).
-# Cada aviso lleva una huella (hash) del SteamID, no el SteamID: cada app reconoce a sus amigos.
-$presenceTopic = Get-Topic 'steam-presence-v1'
-
+# Huella del SteamID (no el SteamID): asi viaja a quien seguis en tu estado de Steam.
 function Get-SidHash([string]$sid) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("l4d2vs:$sid"))
     return (($hash[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
-}
-
-# $join = lo eligió recién en la app (Unirme): los que lo siguen van enseguida, sin esperar a confirmarlo
-function Send-SteamBroadcast([string]$me, [bool]$playing, [string]$server, [string]$lobby, [bool]$join = $false) {
-    $msg = @{ h = (Get-SidHash $me); playing = $playing; server = $server; lobby = $lobby }
-    if ($join) { $msg.join = 1 }
-    $body = $msg | ConvertTo-Json -Compress
-    [void](Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$presenceTopic" -TimeoutSec 8 `
-            -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8')
-}
-
-# Grupo: el que tilda "Seguirlo" avisa cada 30 s a quien sigue, en un canal aparte (asi las versiones
-# viejas de la app no lo confunden con una transmision de partida). Solo viajan huellas: {h = yo, f = a quien sigo}.
-$followTopic = Get-Topic 'steam-follow-v2'   # v2: avisos cada 4 min que valen 10 min (v1 era cada 30 s)
-
-# Todas las apps avisan (con o sin grupo): asi tus amigos ven que tenes la app abierta y en que grupo estas.
-# $Closed = se cerro la app (deja de figurar enseguida, sin esperar a que venza el aviso).
-# $Go: el líder tocó Unirme ("lobby:<id>" o "connect:<ip:puerto>"): los que lo siguen entran al instante,
-# sin esperar a que Steam les pase dónde está (1-3 s) ni la confirmación de 2 s. Vale también como aviso normal.
-function Send-FollowSignal([string]$me, [string]$leader, [switch]$Closed, [string]$Go = '', [long]$T = 0) {
-    $fh = if ($leader) { Get-SidHash $leader } else { '' }
-    $msg = @{ h = (Get-SidHash $me); f = $fh }
-    if ($Closed) { $msg.c = 1 }
-    if ($Go) { $msg.go = $Go; if ($T) { $msg.t = $T } }   # t = hora del clic en ms (para medir cuánto tarda en llegar)
-    $body = $msg | ConvertTo-Json -Compress
-    [void](Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$followTopic" -TimeoutSec 5 `
-            -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8')
-}
-
-# Trae los avisos de los dos canales en UN solo pedido (ntfy limita la cantidad de pedidos)
-function Receive-NtfyMessages([string]$since = '3m') {
-    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 -Uri "https://ntfy.sh/$followTopic/json?poll=1&since=$since"
-    $text = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
-    $out = foreach ($line in ($text -split "`n")) {
-        if (-not $line.Trim()) { continue }
-        try { $m = $line | ConvertFrom-Json } catch { continue }
-        if ($m.event -ne 'message') { continue }
-        try { $d = $m.message | ConvertFrom-Json } catch { continue }
-        [pscustomobject]@{ Topic = [string]$m.topic; Time = [long]$m.time; Data = $d }
-    }
-    return @($out)
-}
-
-# Huellas de los que siguen a $leader ahora (su ultimo aviso, de hace menos de 75 s, apunta a el)
-function Get-GroupHashes([string]$leader, $msgs) {
-    $lh = Get-SidHash $leader
-    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $last = @{}
-    foreach ($m in $msgs) {
-        if ($m.Topic -ne $followTopic) { continue }
-        $h = "$($m.Data.h)"
-        if ($h -notmatch '^[0-9a-f]{16}$') { continue }
-        if (-not $last.ContainsKey($h) -or $m.Time -ge $last[$h].Time) { $last[$h] = $m }
-    }
-    return @($last.Keys | Where-Object { "$($last[$_].Data.f)" -eq $lh -and ($now - $last[$_].Time) -le 600 -and $_ -ne $lh })
-}
-
-# Ultimo aviso vigente de cada app: huella -> huella de a quien sigue ('' = a nadie: es lider o esta solo).
-# Las apps cerradas o con el aviso vencido (20 min: cada app avisa cada 9) no figuran.
-function Get-PartyMap($msgs, [int]$validity = 1200) {
-    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $last = @{}
-    foreach ($m in $msgs) {
-        if ($m.Topic -ne $followTopic) { continue }
-        $h = "$($m.Data.h)"
-        if ($h -notmatch '^[0-9a-f]{16}$') { continue }
-        if (-not $last.ContainsKey($h) -or $m.Time -ge $last[$h].Time) { $last[$h] = $m }
-    }
-    $map = @{}
-    foreach ($h in $last.Keys) {
-        $m = $last[$h]
-        if (($now - $m.Time) -gt $validity -or "$($m.Data.c)" -eq '1') { continue }
-        $map[$h] = "$($m.Data.f)"
-    }
-    return $map
 }
 
 # Lider final de una huella siguiendo la cadena (A sigue a B que sigue a C -> C). Si hay un ciclo, la menor.
@@ -1196,66 +1108,6 @@ function Get-SteamAvatars([string[]]$sids) {
         } catch {}
     }
     return $out
-}
-
-# Ultima transmision de cada amigo (de los ultimos $since). Devuelve hashtable steamid -> objeto.
-# Si ya se trajeron los avisos ($msgs, de Receive-NtfyMessages) no vuelve a pedirlos.
-function Receive-SteamBroadcasts([string[]]$sids, [string]$since = '3m', $msgs = $null) {
-    $map = @{}
-    foreach ($s in $sids) { $map[(Get-SidHash $s)] = $s }
-    $latest = @{}
-    if ($null -eq $msgs) { $msgs = Receive-NtfyMessages $since }
-    foreach ($msg in $msgs) {
-        if ($msg.Topic -ne $presenceTopic) { continue }
-        $m = [pscustomobject]@{ time = $msg.Time }
-        $d = $msg.Data
-        $sid = $map["$($d.h)"]
-        if (-not $sid) { continue }
-        # Solo aceptamos IP:puerto y un id de lobby numerico, nada de otros comandos steam://
-        $server = if ("$($d.server)" -match '^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$') { "$($d.server)" } else { '' }
-        $lobby = if ("$($d.lobby)" -match '^\d{15,20}$') { "$($d.lobby)" } else { '' }
-        $obj = [pscustomobject]@{ SteamId = $sid; Name = ''; Playing = [bool]$d.playing; Server = $server; Lobby = $lobby; Time = [long]$m.time; Join = ("$($d.join)" -eq '1') }
-        if (-not $latest.ContainsKey($sid) -or $obj.Time -ge $latest[$sid].Time) { $latest[$sid] = $obj }
-    }
-    return $latest
-}
-
-if ($TestSteam) {
-    $me = Get-MySteamId
-    Write-Host "Mi SteamID: $(if ($me) { 'detectado' } else { 'NO detectado' })"
-    $friends = Get-LocalFriends $me
-    Write-Host "Amigos en la config local de Steam: $($friends.Count)"
-    $key = Get-ApiKey
-    if ($key) {
-        $mine = (Get-SteamStatus $key @($me))[$me]
-        Write-Host "Mi estado por la API: jugandoL4D2=$($mine.InL4D2) server='$($mine.Server)' lobby=$(if ($mine.Lobby) { 'si' } else { 'no' })"
-        Send-SteamBroadcast $me $mine.InL4D2 $mine.Server $mine.Lobby
-        Start-Sleep -Seconds 2
-        $b = (Receive-SteamBroadcasts @($me) '1m')[$me]
-        Write-Host "Transmision de prueba recibida: $(if ($b) { "si (jugando=$($b.Playing), server='$($b.Server)', lobby=$(if ($b.Lobby) { 'si' } else { 'no' }))" } else { 'NO' })"
-    } else { Write-Host 'Sin API key: este equipo solo puede seguir, no transmitir.' }
-    if ($friends.Count) {
-        $live = Receive-SteamBroadcasts @($friends | ForEach-Object { $_.SteamId }) '3m'
-        Write-Host "Amigos transmitiendo ahora: $($live.Count)"
-    }
-    return
-}
-
-if ($TestGroup) {
-    $me = Get-MySteamId
-    $fake = '76561197960265729'   # lider inventado, para no aparecer en el grupo de nadie real
-    Send-FollowSignal $me $fake
-    Start-Sleep -Seconds 2
-    $msgs = Receive-NtfyMessages '1m'
-    $g = Get-GroupHashes $fake $msgs
-    Write-Host "Avisos traidos: $($msgs.Count) (presencia: $(@($msgs | ? Topic -eq $presenceTopic).Count), grupo: $(@($msgs | ? Topic -eq $followTopic).Count))"
-    Write-Host "Me veo en el grupo de prueba: $(@($g) -contains (Get-SidHash $me))"
-    Send-FollowSignal $me ''
-    Start-Sleep -Seconds 2
-    Write-Host "Despues de salir: $(@(Get-GroupHashes $fake (Receive-NtfyMessages '1m')) -contains (Get-SidHash $me))"
-    $av = Get-SteamAvatars @($me)
-    Write-Host "Avatar propio: $(if ($av[$me]) { "$($av[$me].Length) bytes" } else { 'no' })"
-    return
 }
 
 if ($Audit) {

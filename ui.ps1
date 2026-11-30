@@ -126,6 +126,7 @@ Incluir solo amigos	Include friends only
 Instala las versiones nuevas de la app apenas la abrís.	Installs new versions of the app as soon as you open it.
 JUSTO PARA USTEDES	JUST RIGHT FOR YOU
 Jugás solo por ahora.	You're playing solo for now.
+Abrí L4D2 para ver a tu grupo.	Open L4D2 to see your group.
 La partida de {0} se llenó mientras entrabas: te meto apenas se libere un lugar.	{0}'s game filled up while you were joining: I'll get you in as soon as a slot opens.
 La partida del lobby de {0} arrancó: entrás con el lobby.	The game from {0}'s lobby started: you're going in with the lobby.
 Las partidas en curso de la lista de Steam son todas de servers dedicados. Las que hostea un jugador aparecen en "Salas de espera".	Games in progress from Steam's list are all on dedicated servers. Player-hosted ones show up in "Lobbies".
@@ -141,6 +142,7 @@ Mapas custom / otros	Custom maps / other
 Marcar	Pin
 Menor ping	Lowest ping
 Modo	Mode
+Ordenar	Sort
 Modo de juego a buscar: versus, versus realista, versus supervivencia o búsqueda (scavenge)	Game mode to search: versus, realism versus, survival versus or scavenge
 Mostrando {0} de {1} servers {2} con gente ({3} seguros).	Showing {0} of {1} {2} servers with players ({3} safe).
 Mostrando {0} de {1} {2} ({3} seguros).{4}  Última búsqueda: {5}	Showing {0} of {1} {2} ({3} safe).{4}  Last search: {5}
@@ -347,13 +349,13 @@ Write-AppLog "=== App abierta (v$AppVersion). Seguir=$([bool]$settings.SteamFoll
 # Todo lo que espera a internet o lee archivos grandes corre en otro hilo, asi la ventana
 # nunca queda "No responde". Cuando termina, el resultado se procesa en la ventana.
 $iss = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-foreach ($fn in 'Get-Topic', 'Get-SidHash', 'Send-SteamBroadcast', 'Receive-SteamBroadcasts', 'Get-SteamStatus',
+foreach ($fn in 'Get-SidHash', 'Get-SteamStatus',
     'Get-LocalFriends', 'Get-ApiKey', 'Find-L4D2Path', 'Read-VpkIndex', 'Read-VpkFile', 'Export-MapImages', 'Export-Spinner', 'Export-UiArt', 'Get-LobbyJson',
-    'Receive-NtfyMessages', 'Send-FollowSignal', 'Get-GroupHashes', 'Get-SteamAvatars', 'Get-WorkshopImages', 'Get-InstalledAddonMaps',
+    'Get-SteamAvatars', 'Get-WorkshopImages', 'Get-InstalledAddonMaps',
     'Install-Update', 'Get-MySteamId', 'Start-LobbyHelper', 'Receive-LobbyHelper') {
     $iss.Commands.Add((New-Object Management.Automation.Runspaces.SessionStateFunctionEntry($fn, (Get-Item "function:$fn").Definition)))
 }
-foreach ($v in 'presenceTopic', 'followTopic', 'keyFile') {
+foreach ($v in 'keyFile') {
     $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry($v, (Get-Variable $v -ValueOnly), '')))
 }
 $pool = [RunspaceFactory]::CreateRunspacePool(1, 4, $iss, $Host)
@@ -1364,7 +1366,7 @@ $chipGame = New-FilterChip (L "Modo") 'Versus'
 $chipGame.add_Click({ Show-ChipMenu $chipGame $menuGame })
 Update-GameButton
 $chipPing = New-FilterChip (L "Ping máx.") ''
-$chipSort = New-FilterChip 'Ordenar' ''
+$chipSort = New-FilterChip (L "Ordenar") ''
 $chipSort.Fill = [Drawing.Color]::Empty; $chipSort.Border = [Drawing.Color]::Empty; $chipSort.Margin = New-Object Windows.Forms.Padding(0)
 $chipFlow.Controls.AddRange(@($btnFilters, $chipGame, $chipPing, $pickMode.Button, $pickHost.Button, $btnCamp))
 $chipRight.Controls.Add($chipSort)
@@ -2414,29 +2416,28 @@ function Invoke-Join([string]$link) {
 
 # Sos el líder de un grupo y tocaste Unirme: avisar a tu grupo adónde vas, para que entren al instante
 # (sin esto, sus apps se enteran cuando Steam les pasa dónde estás: 1-3 s más la confirmación de 2 s).
-# Un solo mensaje por clic, por la misma vía que los avisos del grupo.
-# PRUEBA (v16): el mismo aviso viaja también por tu estado de Steam ("rich presence", solo lo ven tus amigos),
-# escrito por el vigía. La app del que sigue anota cuánto tardó cada camino y va con el que llega primero.
+# El aviso viaja por dos caminos y la app del que sigue va con el que llega primero:
+# - tu estado de Steam ("rich presence", solo lo ven tus amigos), escrito por el vigía: la base, siempre anda;
+# - el canal secreto de ntfy.sh de tu grupo: a veces llega medio segundo antes. Si ntfy falla, no pasa nada.
 function Send-GoSignal([string]$link) {
     if (-not $script:me -or $script:groupLeader -or $Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
     $go = if ($link -match '^steam://joinlobby/550/(\d+)') { "lobby:$($Matches[1])" } elseif ($link -match '^steam://connect/(\d{1,3}(?:\.\d{1,3}){3}:\d+)$') { "connect:$($Matches[1])" } else { '' }
     if (-not $go) { return }
     $t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    # PRUEBA (v18): tercer camino, mensaje directo por la red P2P de Steam a cada uno del grupo
-    $p2pTo = @($script:groupSids)
-    foreach ($sid in $p2pTo) { [void](Send-WatcherCommand "P2P $sid q4d|go|$t|$go") }
-    if ($p2pTo.Count) { Write-AppLog "Aviso por P2P de Steam a $($p2pTo.Count): $go" }
     if (Send-WatcherCommand "RP $go|$t") { Write-AppLog "Aviso por Steam: $go" }
     if ($script:groupCount -lt 2 -or (Test-NtfyPaused)) { return }
     $script:goSent++
-    Start-Async "go$($script:goSent)" { param($me, $go, $t) Send-FollowSignal $me '' -Go $go -T $t } @($script:me, $go, $t) {
+    $body = @{ h = (Get-SidHash $script:me); go = $go; t = $t } | ConvertTo-Json -Compress
+    Start-Async "go$($script:goSent)" {
+        param($ch, $body)
+        [void](Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$ch" -TimeoutSec 5 -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8')
+    } @($script:myChannel, $body) {
         param($res, $err)
-        if ($err) { Write-AppLog "No pude avisarle a tu grupo adónde vas: $err"; Set-NtfyError $err }
+        if ($err) { Write-AppLog "No pude avisarle a tu grupo por ntfy (igual le llega por Steam): $err"; Set-NtfyError $err }
     }
-    Write-AppLog "Aviso a tu grupo: $go"
+    Write-AppLog "Aviso por ntfy: $go"
 }
 $script:goSent = 0
-$script:groupSids = @()
 
 function Copy-Link([string]$link) {
     $text = if ($link -like 'steam://connect/*') { $a = $link -replace '^steam://connect/'; ((L "{0}   (pegalo en Win+R)   o en la consola del juego: connect {1}") -f $link, $a) }
@@ -2569,12 +2570,33 @@ function Get-FriendName([string]$sid) {
 
 function Test-Following { return ([bool]$script:groupLeader -and -not $script:followPaused) }
 
-function Send-Beat([switch]$Force) {
-    if (-not $script:me -or $Screenshot -or (-not $Force -and (Test-NtfyPaused))) { return }
-    Start-Async 'beat' { param($me, $leader) Send-FollowSignal $me $leader } @($script:me, $script:groupLeader) { param($res, $err) if ($err) { Set-NtfyError $err } }
+# El grupo viaja por tu estado de Steam ("rich presence": solo lo ven tus amigos, y Steam se lo pasa al
+# instante). Mientras el juego está abierto, el vigía escribe ahí dos datos de la app:
+#   q4d_f  = a quién seguís (huella de su SteamID; vacío = sos líder o estás solo)
+#   q4d_ch = el canal secreto de ntfy.sh de tu grupo (el del líder; si sos líder, el tuyo, nuevo cada vez
+#            que abrís la app). Solo sirve para que el aviso de Unirme llegue a veces un poco antes.
+# Sin servidor propio: si ntfy.sh se cae, el grupo y el aviso de Unirme siguen andando por Steam.
+function New-GroupChannel {
+    $b = New-Object byte[] 16
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+    return 'q4d-' + (($b | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+$script:myChannel = New-GroupChannel
+$script:groupChannel = ''   # el canal del líder, donde escucho sus avisos (si sigo a alguien)
+$script:rpSent = @{}        # lo último que el vigía escribió en mi estado de Steam
+function Update-MyPresence {
+    if (-not $script:me -or $Screenshot -or $env:L4D2_TEST_NOGROUP) { return }
+    $want = [ordered]@{
+        q4d_f  = $(if ($script:groupLeader) { Get-SidHash $script:groupLeader } else { '' })
+        q4d_ch = $(if ($script:groupLeader) { $script:groupChannel } else { $script:myChannel })
+    }
+    foreach ($k in $want.Keys) {
+        if ($script:rpSent.ContainsKey($k) -and $script:rpSent[$k] -ceq $want[$k]) { continue }
+        if (Send-WatcherCommand "RPK $k $($want[$k])") { $script:rpSent[$k] = $want[$k] }
+    }
 }
 
-# Los avisos de todos + el mío al día (el mío puede no haber llegado todavía)
+# Los datos de tus amigos + el mío al día (el mío puede no haberles llegado todavía)
 function Get-MyPartyMap {
     $map = @{}
     foreach ($k in $script:partyMap.Keys) { $map[$k] = $script:partyMap[$k] }
@@ -2598,7 +2620,9 @@ function Set-GroupLeader([string]$sid) {
     $script:followLobby = ''; $script:joinedServer = ''; $script:pendingAction = ''; $script:leaderState = ''; $script:leaderLobby = ''
     $script:groupKey = $null
     Write-AppLog "Grupo: sigo a $(if ($sid) { $sid } else { 'nadie (soy líder o estoy solo)' })"
-    Send-Beat -Force
+    Set-GroupChannel ''   # el del líder nuevo llega con su estado de Steam
+    if ($script:steamNow) { Update-PartyFromSteam $script:steamNow }
+    Update-MyPresence
     Update-Group
     Update-FollowButtons
 }
@@ -2710,7 +2734,6 @@ function Update-Group {
         else { $unknown++ }
     }
     if ($unknown) { [void]$members.Add([pscustomobject]@{ Sid = ''; Name = "+$unknown"; Leader = $false }) }
-    $script:groupSids = @($members | Where-Object { $_.Sid -and $_.Sid -ne $script:me } | ForEach-Object { [string]$_.Sid })   # para los mensajes P2P
     $n = $members.Count - [int][bool]$unknown + $unknown
     $leaderName = $members[0].Name
     if ($n -le 1) { $members[0].Leader = $false }   # solo: no hay a quién liderar
@@ -2720,7 +2743,7 @@ function Update-Group {
     $nowT = Get-Date
     $fresh = @($hashes | Where-Object { $_ -ne $myHash -and (-not $script:seenInGroup.ContainsKey($_) -or ($nowT - $script:seenInGroup[$_]).TotalMinutes -gt 30) })
     foreach ($h in $hashes) { $script:seenInGroup[$h] = $nowT }
-    $hint = if ($n -le 1) { (L "Jugás solo por ahora.") }
+    $hint = if ($n -le 1) { if (-not $script:watch -and -not $Screenshot) { (L "Abrí L4D2 para ver a tu grupo.") } else { (L "Jugás solo por ahora.") } }
     elseif ($root -eq $myHash) { (L "Sos el líder: te siguen a donde vayas.") }
     elseif ($script:followPaused) { (L "Seguimiento en pausa.") }
     else { ((L "Te llevo a donde vaya {0}.") -f $leaderName) }
@@ -2748,43 +2771,44 @@ function Update-Group {
     }
 }
 
-# El grupo viaja por ntfy.sh, que es gratis pero limita los pedidos por conexión (y si se pasan, bloquea
-# la IP por un rato). Por eso: mirar cada 20 s, avisar solo al cambiar y cada 4 min, y si falla esperar.
+# ntfy.sh es gratis pero limita los pedidos por conexión (y si se pasan, bloquea la IP por un rato).
+# Ahora solo se usa para el aviso de Unirme, así que casi no hay pedidos; igual, si falla se espera.
 $script:ntfyPauseUntil = [datetime]::MinValue
 function Test-NtfyPaused { return (Get-Date) -lt $script:ntfyPauseUntil }
 function Set-NtfyError([string]$err) {
     if (Test-NtfyPaused) { return }
     $mins = if ($err -match '429') { 10 } else { 3 }
     $script:ntfyPauseUntil = (Get-Date).AddMinutes($mins)
-    Write-AppLog "ntfy.sh falló ($err): pauso el grupo $mins min."
+    Write-AppLog "ntfy.sh falló ($err): no lo uso por $mins min (los avisos siguen llegando por Steam)."
 }
-# Los avisos del grupo llegan por UNA conexión que queda abierta con ntfy.sh: cada aviso llega al instante,
-# sin preguntar cada tanto (y sin gastar pedidos: ntfy bloquea la IP si se hacen muchos). Si se corta, se
-# reconecta esperando cada vez un poco más.
-$partyValidity = 1200   # un aviso vale 20 min (cada app avisa cada 9 min, al cambiar de grupo y al cerrar)
-$script:partyMsgs = @{}
+# El que sigue a alguien deja UNA conexión abierta con el canal secreto del líder: su aviso de Unirme llega
+# al instante. Si se corta, se reconecta esperando cada vez un poco más.
 $script:groupStream = $null
 $script:streamFails = 0
 $script:groupLoaded = $false
 function Start-GroupStream {
-    if (-not $script:me -or $Screenshot -or $script:groupStream) { return }
-    $script:groupStream = [L4dLines]::FromUrl("https://ntfy.sh/$followTopic/json?since=20m", 100000, $form,
+    if (-not $script:me -or $Screenshot -or $env:L4D2_TEST_NOGROUP -or $script:groupStream -or -not $script:groupChannel) { return }
+    $script:groupStream = [L4dLines]::FromUrl("https://ntfy.sh/$($script:groupChannel)/json", 100000, $form,
         [Action[string]] { param($line) Receive-GroupLine $line },
         [Action[string]] { param($err) Stop-GroupStream $err })
 }
+# Cambió el canal del líder (o dejaste de seguir a alguien): cerrar la conexión vieja y abrir la nueva
+function Set-GroupChannel([string]$ch) {
+    if ($ch -ceq $script:groupChannel) { return }
+    $script:groupChannel = $ch
+    $reconnectTimer.Stop(); $script:streamFails = 0
+    if ($script:groupStream) { $script:groupStream.Stop(); $script:groupStream = $null }
+    Update-MyPresence   # los que te siguen a vos escuchan el mismo canal
+    if ($ch) { Start-GroupStream }
+}
 function Receive-GroupLine([string]$line) {
     try { $m = $line | ConvertFrom-Json } catch { return }
-    if ($m.event -eq 'open') { Write-AppLog "Grupo: conectado con ntfy.sh, los avisos llegan al instante."; $script:streamFails = 0; return }
+    if ($m.event -eq 'open') { Write-AppLog "Grupo: conectado al canal de tu líder en ntfy.sh (avisos al instante)."; $script:streamFails = 0; return }
     if ($m.event -ne 'message') { return }
     try { $d = [string]$m.message | ConvertFrom-Json } catch { return }
     $h = "$($d.h)"
     if ($h -notmatch '^[0-9a-f]{16}$') { return }
-    $prev = $script:partyMsgs[$h]
-    if ($prev -and $prev.Time -gt [long]$m.time) { return }
-    $script:partyMsgs[$h] = [pscustomobject]@{ Topic = $followTopic; Time = [long]$m.time; Data = $d }
-    # Al conectar llegan de golpe los avisos de los últimos 20 min: se aplican todos juntos
-    $groupApply.Stop(); $groupApply.Start()
-    # El líder tocó Unirme: ir ya (solo avisos recientes: al reconectar llegan también los viejos)
+    # El líder tocó Unirme: ir ya (solo avisos recientes)
     if ($d.go -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$m.time) -le 20) { Receive-GoSignal 'ntfy' $h ([string]$d.go) ([long]$d.t) ([string]$m.id) }
 }
 # El aviso del líder llega por dos caminos (ntfy y Steam). Se va con el primero y se anota cuánto tardó
@@ -2840,42 +2864,34 @@ function Invoke-LeaderGo([string]$h, [string]$go, [string]$id) {
     } else { return }
     $status.Text = ((L "{0} eligió una partida: te llevo ya.") -f $who)
 }
-function Update-PartyFromMessages {
-    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    foreach ($k in @($script:partyMsgs.Keys)) { if (($now - $script:partyMsgs[$k].Time) -gt $partyValidity) { $script:partyMsgs.Remove($k) } }
-    $script:partyMap = Get-PartyMap @($script:partyMsgs.Values) $partyValidity
-    Update-Group
-    $script:groupLoaded = $true
-    # Cuando venza el próximo aviso (alguien a quien se le colgó la app), revisar justo en ese momento
-    $expireTimer.Stop()
-    if ($script:partyMsgs.Count) {
-        $next = ($script:partyMsgs.Values | Measure-Object -Property Time -Minimum).Minimum + $partyValidity - $now
-        $expireTimer.Interval = [int]([math]::Max(1, [math]::Min(2000000, $next)) * 1000 + 500)
-        $expireTimer.Start()
+# Arma el grupo con el estado de Steam de tus amigos que están en L4D2 (lo pasa el vigía). Solo figuran
+# los que tienen la app abierta: esos escriben q4d_ch (y q4d_f si siguen a alguien).
+function Update-PartyFromSteam($now) {
+    $map = @{}
+    foreach ($fr in @($now.friends)) {
+        $f = [string]$fr.f; $ch = [string]$fr.ch
+        if ($f -and $f -notmatch '^[0-9a-f]{16}$') { continue }
+        if (-not $f -and -not $ch) { continue }
+        $map[(Get-SidHash ([string]$fr.id))] = $f
+    }
+    $script:partyMap = $map
+    # El canal de ntfy donde escuchar: el que publica a quien sigo (si sigue a otro, es el de ese líder).
+    # Si ahora no lo veo (cerró el juego un momento), me quedo con el que tenía.
+    if ($script:groupLeader) {
+        $lf = @($now.friends) | Where-Object { [string]$_.id -eq $script:groupLeader } | Select-Object -First 1
+        if ($lf -and [string]$lf.ch -cmatch '^q4d-[0-9a-f]{32}$') { Set-GroupChannel ([string]$lf.ch) }
     }
 }
 function Stop-GroupStream([string]$err) {
     $script:groupStream = $null
     $script:streamFails++
     $wait = if ($err -match '429') { 600 } else { @(2, 5, 15, 30, 60)[[math]::Min(4, $script:streamFails - 1)] }
-    Write-AppLog "Grupo: se cortó la conexión con ntfy.sh ($err). Reconecto en $wait s."
+    Write-AppLog "Grupo: se cortó la conexión con ntfy.sh ($err). Reconecto en $wait s (los avisos siguen llegando por Steam)."
     $reconnectTimer.Interval = $wait * 1000
     $reconnectTimer.Start()
 }
-$groupApply = New-Object Windows.Forms.Timer
-$groupApply.Interval = 150
-$groupApply.add_Tick({ $this.Stop(); Update-PartyFromMessages })
-$expireTimer = New-Object Windows.Forms.Timer
-$expireTimer.add_Tick({ $this.Stop(); Update-PartyFromMessages })
 $reconnectTimer = New-Object Windows.Forms.Timer
 $reconnectTimer.add_Tick({ $this.Stop(); Start-GroupStream })
-
-# Cada 9 min cada app avisa que sigue abierta (así, si a alguien se le cuelga, deja de figurar solo).
-# Los cambios (unirse, salir, cerrar) se avisan en el momento.
-$beatTimer = New-Object Windows.Forms.Timer
-$beatTimer.Interval = 540000
-$beatTimer.add_Tick({ Send-Beat })
-$beatTimer.Start()
 
 function Get-UnixNow { return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
@@ -2982,6 +2998,8 @@ function Start-Watcher {
         $h = Start-LobbyHelper $here ("-Watch -ParentPid $PID") -Stream -Stdin
         $script:watch = @{ Proc = $h.Proc; Started = Get-Date }
         $script:rpGoSeen = @{}
+        $script:rpSent = @{}
+        Update-MyPresence   # que tus amigos vean que tenés la app abierta y a quién seguís
         $script:watch.Reader = [L4dLines]::FromReader($h.Proc.StandardOutput, $form,
             [Action[string]] { param($line) Receive-WatchLine $line },
             [Action[string]] { param($err) Stop-Watcher })
@@ -3058,46 +3076,17 @@ function Receive-SteamGo($now) {
         Receive-GoSignal 'Steam' (Get-SidHash $id) $go $sent "rp:$v"
     }
 }
-# PRUEBA (v18): mensajes directos entre las apps por la red P2P de Steam. Mensajes: "q4d|go|<hora del clic>|<destino>"
-# (el líder tocó Unirme), "q4d|hola" (el que sigue saluda al líder cada 2 min, así la conexión ya está abierta
-# cuando hace falta) y "q4d|hola2" (respuesta del líder). Todo queda anotado en eventos.log para comparar.
-$script:p2pSeen = @{}
-$script:p2pHelloAt = [datetime]::MinValue
-function Receive-P2PLine([string]$line) {
-    if ($line -eq 'P2PREADY') { Write-AppLog 'P2P de Steam: listo.'; return }
-    if ($line -like 'P2PERR:*' -or $line -like 'P2PSENDFAIL:*' -or $line -eq 'P2PSESSIONFAIL') { Write-AppLog "P2P de Steam: $line"; return }
-    if ($line -like 'P2PSESSION:*') {
-        $p = $line.Split(':'); Write-AppLog "P2P de Steam: $(Get-FriendName $p[1]) abrió conexión ($($p[2]))."; return
-    }
-    if ($line -notmatch '^P2PMSG:(\d{17})\|(.*)$') { return }
-    $from = $Matches[1]; $text = $Matches[2]
-    $who = Get-FriendName $from
-    if ($text -eq 'q4d|hola' -or $text -eq 'q4d|hola2') {
-        # Saludos: se anota solo el primero de cada amigo por sesión, para no llenar el log
-        if (-not $script:p2pSeen[$from]) { $script:p2pSeen[$from] = $true; Write-AppLog "P2P de Steam: llegó el saludo de $who (la conexión directa anda)." }
-        if ($text -eq 'q4d|hola' -and $script:groupSids -contains $from) { [void](Send-WatcherCommand "P2P $from q4d|hola2") }
-        return
-    }
-    if ($text -match '^q4d\|go\|(\d{10,15})\|((?:lobby:\d{1,20})|(?:connect:\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}))$') {
-        $sent = [long]$Matches[1]; $go = $Matches[2]
-        Receive-GoSignal 'P2P' (Get-SidHash $from) $go $sent "p2p:$sent"
-    }
-}
-# El que sigue saluda al líder cada 2 min mientras el juego está abierto (lo llama el lector del vigía)
-function Send-P2PHello {
-    if (-not $script:groupLeader -or ((Get-Date) - $script:p2pHelloAt).TotalSeconds -lt 120) { return }
-    if (Send-WatcherCommand "P2P $($script:groupLeader) q4d|hola") { $script:p2pHelloAt = Get-Date }
-}
 function Receive-WatchLine([string]$line) {
     if ($line -like 'ERROR:*') { Write-AppLog "Vigía de Steam: $line"; return }
-    if ($line -like 'P2P*') { Receive-P2PLine $line; return }
-    Send-P2PHello
-    if ($line -like 'RPSET:*') { if ($line -notlike 'RPSET:ok:*') { Write-AppLog "Steam no aceptó el aviso: $line" }; return }
+    if ($line -like 'RPSET:*') { if ($line -notlike 'RPSET:ok:*') { Write-AppLog "Steam no aceptó el dato: $($line -replace 'q4d-[0-9a-f]{32}', 'q4d-…')" }; return }
     if (-not $line.StartsWith('{')) { return }
     try { $now = $line | ConvertFrom-Json } catch { return }
     Receive-SteamGo $now
     $before = $script:steamNow
     $script:steamNow = $now
+    Update-PartyFromSteam $now
+    Update-Group
+    $script:groupLoaded = $true
     # Saliste de un server: anotar cuándo (para la etiqueta "ESTUVISTE HACE ...")
     $prevSrv = if ($before) { [string]$before.me.server } else { '' }
     if ($prevSrv -and $prevSrv -ne [string]$now.me.server) { Save-RecentLeave $prevSrv }
@@ -3113,6 +3102,11 @@ function Stop-Watcher {
     $gameTimer.Interval = if ($script:watchFails) { [math]::Min(120000, 10000 * $script:watchFails) } else { 3000 }
     $gameTimer.Start()
     Write-AppLog 'Vigía de Steam terminado.'
+    # Sin el juego abierto Steam no pasa el estado de tus amigos: el grupo se ve de nuevo al abrirlo
+    # (seguís en el grupo igual: a quién seguís queda guardado).
+    $script:partyMap = @{}; $script:groupLoaded = $false; $script:groupCount = 0   # sin "alguien salió del grupo"
+    Set-GroupChannel ''
+    Update-Group
     Update-Where
 }
 # Lo único que se sigue mirando cada tanto: si abriste el juego (mirar la lista de procesos no cuesta nada;
@@ -3829,9 +3823,7 @@ $form.add_Shown({
             $a = Get-First $res
             if ($a -is [hashtable]) { Update-AddonMaps $a; $script:imgCache = @{}; Show-Rows }
         }
-        Send-Beat   # que tus amigos vean que tenés la app abierta (y en qué grupo estás)
         Update-FollowButtons
-        Start-GroupStream
         Start-FriendsWatcher
         Request-Update
         Set-View $script:view   # busca enseguida (ni salas ni servers necesitan API key)
@@ -3841,15 +3833,19 @@ $form.add_Shown({
         }
     })
 $form.add_FormClosing({
-        $refocusTimer.Stop(); $gameTimer.Stop(); $confirmTimer.Stop(); $reconnectTimer.Stop(); $expireTimer.Stop(); $failCheck.Stop()
+        $refocusTimer.Stop(); $gameTimer.Stop(); $confirmTimer.Stop(); $reconnectTimer.Stop(); $failCheck.Stop()
         if ($script:slotWatch) { $script:slotWatch.Stop() }
         if ($script:groupStream) { $script:groupStream.Stop() }
         if ($script:friendsWatcher) { $script:friendsWatcher.EnableRaisingEvents = $false }
-        if ($script:watch) { try { $script:watch.Proc.Kill() } catch {} }
+        # El vigía borra tus datos de la app del estado de Steam (si no, con el juego abierto tus amigos te
+        # seguirían viendo en el grupo) y se cierra. Si no termina enseguida, se lo corta.
+        if ($script:watch) {
+            $wp = $script:watch.Proc
+            try { if (Send-WatcherCommand 'QUIT') { [void]$wp.WaitForExit(2000) } } catch {}
+            try { if (-not $wp.HasExited) { $wp.Kill() } } catch {}
+        }
         Write-AppLog '=== App cerrada'
-        $pumpTimer.Stop(); $beatTimer.Stop(); $whereTimer.Stop()
-        # Avisar que cerraste la app: salís del grupo para los demás (si no llega, vence a los 10 min)
-        if ($script:me -and -not $Screenshot) { try { Send-FollowSignal $script:me '' -Closed } catch {} }
+        $pumpTimer.Stop(); $whereTimer.Stop()
         $settings.Share = $chkShare.Checked
         # Al volver a abrir la app seguís en el mismo grupo
         $settings.FollowSteamId = $script:groupLeader
@@ -3909,11 +3905,11 @@ function Repair-PaintError {
     }
 }
 
-# Pruebas sin tocar el grupo real: L4D2_TEST_NOGROUP=1 no avisa nada a ntfy ni guarda la configuración
+# Pruebas sin tocar el grupo real: L4D2_TEST_NOGROUP=1 no escribe tu estado de Steam, no usa ntfy ni
+# guarda la configuración
 if ($env:L4D2_TEST_NOGROUP) {
-    function Send-Beat { }
+    function Update-MyPresence { }
     function Start-GroupStream { }
-    function Send-FollowSignal { }
     function Save-Settings { }
 }
 
@@ -3997,6 +3993,37 @@ if ($Screenshot) {
             }
             # Prueba del aviso al instante: L4D2_FAKE_GO=1. Simula que seguís a un líder que está en el server
             # 1.2.3.4:27015, llega su aviso "voy a la sala 777" y Steam tarda en mostrarlo. Órdenes a <captura>.go.txt
+            # Prueba del grupo por el estado de Steam: L4D2_FAKE_PARTY=1. Llegan datos inventados del vigía
+            # (amigos con y sin la app, cadenas, canales) y se anota cómo queda el grupo en <captura>.party.txt
+            if ($env:L4D2_FAKE_PARTY) {
+                $script:slotLog = "$Screenshot.party.txt"
+                function script:Invoke-FollowCommand([string]$url) { }
+                $note = { param($t) [IO.File]::AppendAllText($script:slotLog, "$t`r`n   -> grupo=[$((@($script:groupData) | ForEach-Object { "$($_.Name)$(if ($_.Leader) { '(líder)' })" }) -join ', ')] son=$($script:groupCount) canal='$($script:groupChannel)' publico: q4d_f='$(if ($script:groupLeader) { Get-SidHash $script:groupLeader })' q4d_ch='$(if ($script:groupLeader) { $script:groupChannel } else { $script:myChannel })'`r`n", [Text.Encoding]::UTF8) }
+                if (-not $script:me) { $script:me = '76561190000000010' }
+                $ana = '76561190000000011'; $beto = '76561190000000012'; $caro = '76561190000000013'
+                $script:friendByHash = @{}
+                foreach ($p in @(@($ana, 'Ana'), @($beto, 'Beto'), @($caro, 'Caro'))) { $script:friendByHash[(Get-SidHash $p[0])] = [pscustomobject]@{ SteamId = $p[0]; Name = $p[1] } }
+                $chCaro = 'q4d-' + ('c' * 32); $chAna = 'q4d-' + ('a' * 32)
+                $fr = { param($id, $name, $f, $ch) '{"id":"' + $id + '","name":"' + $name + '","server":"","lobby":"","go":"","f":"' + $f + '","ch":"' + $ch + '"}' }
+                $line = { param($list) '{"me":{"server":"","lobby":"","playing":true},"friends":[' + ($list -join ',') + '],"lobbies":{}}' }
+                $script:watch = @{ Proc = $null }   # "juego abierto"
+                $mh = Get-SidHash $script:me
+                Receive-WatchLine (& $line @((& $fr $ana 'Ana' $mh $chAna), (& $fr $beto 'Beto' '' ''), (& $fr $caro 'Caro' '' $chCaro)))
+                & $note '1) Soy líder. Ana me sigue; Beto juega SIN la app; Caro tiene la app y está sola. Esperado: Vos(líder) + Ana = 2, sin canal'
+                Receive-WatchLine (& $line @((& $fr $ana 'Ana' $mh $chAna), (& $fr $beto 'Beto' (Get-SidHash $ana) $chAna), (& $fr $caro 'Caro' '' $chCaro)))
+                & $note '2) Beto abre la app y sigue a Ana (que me sigue a mí). Esperado: Vos(líder) + Ana + Beto = 3'
+                Join-Friend $caro
+                & $note "3) Me uno a Caro. Esperado: Caro(líder) + Vos + los que me seguían (Ana y Beto) = 4 y escucho el canal de Caro (ccc...)"
+                Receive-WatchLine (& $line @((& $fr $ana 'Ana' $mh $chAna), (& $fr $beto 'Beto' (Get-SidHash $ana) $chAna), (& $fr $caro 'Caro' '' $chCaro)))
+                & $note '4) Ana y Beto todavía me siguen a mí (sus apps lo cambian solas al ver que me fui): todos cuelgan de Caro = 4'
+                Receive-WatchLine (& $line @((& $fr $beto 'Beto' (Get-SidHash $ana) $chAna), (& $fr $caro 'Caro' '' $chCaro)))
+                & $note '5) Ana cierra la app (sus datos desaparecen). Esperado: Caro(líder) + Vos = 2 (Beto seguía a Ana: queda en otro grupo)'
+                Receive-WatchLine (& $line @((& $fr $beto 'Beto' (Get-SidHash $ana) $chAna)))
+                & $note '6) Caro cierra el juego un momento (no figura). Esperado: sigo con Caro y conservo su canal'
+                Exit-Group
+                & $note '7) Salgo del grupo. Esperado: solo (Beto sigue a Ana, que no está), sin canal, publico mi canal propio'
+                $script:watch = $null
+            }
             if ($env:L4D2_FAKE_GO) {
                 $script:slotLog = "$Screenshot.go.txt"
                 function script:Invoke-FollowCommand([string]$url) { [IO.File]::AppendAllText($script:slotLog, "$(Get-Date -Format HH:mm:ss.fff) ORDEN (no ejecutada): $url`r`n"); if ($url -match '^steam://joinlobby/550/(\d+)') { $script:lobbyJoinTo = $Matches[1]; $script:lobbyJoinAt = Get-Date } }

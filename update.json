@@ -1,11 +1,11 @@
 {
-    "version":  18,
-    "notes":  "Botón Apoyar (Cafecito y Ko-fi) abajo a la derecha. Prueba silenciosa: el aviso de Unirme también viaja directo por Steam P2P, para medir si es más rápido. Archivos con el nombre nuevo.",
-    "date":  "2026-11-29 02:18",
+    "version":  19,
+    "notes":  "Grupo por tu estado de Steam (sin servidor compartido). El aviso de Unirme viaja por Steam y por un canal privado de tu grupo. Sin la prueba P2P. Chip Ordenar traducido.",
+    "date":  "2026-11-30 20:17",
     "files":  {
-                  "finder.ps1":  "d23ee3b4922d0cdb64354670f11acbb52c74059ce955b10fff38ede57202c405",
-                  "ui.ps1":  "39aa656bdf44aac7db6ebfcbe25528e2a18579d3db593b6f909bded89d1cd12e",
+                  "finder.ps1":  "0817e5cb1516a92bf3bd6c69f2a47c6336e148690b52ec6dae98bf94ad34241b",
+                  "ui.ps1":  "23109c4c400d2785dda290a65e612d23b13961e4b8d6a79155408d58d4197686",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
-                  "lobbies.ps1":  "a1bbb5a83c6942a7c1292cc4f6cc9d6781fa23c70c59ef0a5d7ed1e328232149"
+                  "lobbies.ps1":  "2c10ee9997bd28a1c2f04afde54a8a3c43b5dd468142d964aafb542efb1a4ac1"
               }
 }
