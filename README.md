@@ -54,6 +54,7 @@ The app works through your own Steam. There are no accounts and no servers of it
 - **Your group** goes through your Steam status ("rich presence"), which only your Steam friends can see. It is erased when you close the app.
 - **When the group leader clicks Join**, the destination is also sent through [ntfy.sh](https://ntfy.sh) on a secret channel that only your group knows, so it can arrive a bit faster. If ntfy.sh is down, it still arrives through Steam.
 - **Avatars** come from public Steam profiles, and **updates** come from this repository.
+- **If you click "Report a problem" and then Send**, what you wrote is sent along with the app's log, if you leave that box checked. The log includes your Steam name, your group friends' names and the servers you joined. It goes to a private channel only I can see.
 
 Nothing else leaves your PC. No analytics, no tracking.
 
@@ -66,7 +67,7 @@ Queue 4 Dead is free and will stay free. If it helps you, you can buy me a coffe
 
 ## Contributing
 
-Ideas and bug reports are welcome in [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). Pull requests are welcome too: every change is reviewed before it's merged.
+If you find a bug, the easiest way is the app's **Report a problem** button: it reaches me with the log so I can look into it. Ideas and bug reports are also welcome in [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). Pull requests are welcome too: every change is reviewed before it's merged.
 
 ## License
 
