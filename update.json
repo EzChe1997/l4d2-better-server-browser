@@ -1,10 +1,10 @@
 {
-    "version":  20,
-    "notes":  "Botón Reportar un problema: te manda lo que pasó con el registro adjunto, sin buscar archivos. Esperar lugar en un server lleno es más rápido (mira cada 0,3 s y trae el juego adelante) y queda medido en el registro.",
-    "date":  "2026-11-30 23:35",
+    "version":  21,
+    "notes":  "Esperar lugar en un server lleno anda de nuevo (los servers oficiales bloqueaban a la app por preguntar muy seguido) y entra directo al server. Nuevo en la rueda: Aviso al instante de lugar libre, para que tu grupo entre apenas alguien se va.",
+    "date":  "2026-12-01 12:30",
     "files":  {
-                  "finder.ps1":  "5dd3961df04e6890b8b1796bcd7785bb46d6764d8dff2e0564a00a2993ff4e6c",
-                  "ui.ps1":  "b15f84dc674a1eef546870cd134d77e4221f45ca44228b5643f6cb8fca8af216",
+                  "finder.ps1":  "295b0a0e2444966c3702037b77e1c0578c0fdcfcdfdfc69cb8566027869e95b5",
+                  "ui.ps1":  "72504e3dcc0e5c1271d461c1874523ebcf3f4efde977527aae8d30475f54f3a6",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
                   "lobbies.ps1":  "2c10ee9997bd28a1c2f04afde54a8a3c43b5dd468142d964aafb542efb1a4ac1"
               }

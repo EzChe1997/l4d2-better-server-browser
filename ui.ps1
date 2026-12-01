@@ -288,6 +288,19 @@ Mandando el reporte...	Sending your report...
 ¡Gracias! Tu reporte llegó.	Thanks! Your report was sent.
 No pude mandar el reporte ahora: lo mando solo la próxima vez que abras la app.	Couldn't send the report right now: I'll send it automatically next time you open the app.
 Ya estoy mandando un reporte.	Already sending a report.
+Aviso al instante de lugar libre	Instant free-slot alert
+Tu grupo se entera en el momento cuando alguien se va del server en el que estás.	Your group finds out right away when someone leaves the server you're on.
+No encontré la configuración de Steam en esta PC.	Couldn't find Steam's settings on this PC.
+Reiniciando Steam para cambiar la opción del juego...	Restarting Steam to change the game option...
+No pude cambiar la opción del juego. Probá de nuevo con Steam abierto y el juego cerrado.	Couldn't change the game option. Try again with Steam open and the game closed.
+Listo: desde la próxima vez que abras el juego, tu grupo se entera al instante cuando se libera un lugar.	Done: from the next time you open the game, your group finds out right away when a slot opens.
+Listo: saqué la opción del juego.	Done: I removed the game option.
+Cerrá el juego y tocá esto de nuevo: para cambiar la opción hay que reiniciar Steam.	Close the game and click this again: changing the option needs a Steam restart.
+Cuando alguien se va del server, el server tarda hasta 25 s en mostrar el lugar libre. Con esto, tu juego lo ve en el momento y la app le avisa a tu grupo para que entre ya. Alcanza con que lo active el líder.	When someone leaves a server, the server takes up to 25 s to show the free slot. With this, your game sees it right away and the app tells your group so they get in right away. Only the leader needs it.
+Para activarlo, la app cierra Steam, agrega la opción -condebug al juego (tus otras opciones quedan igual) y lo vuelve a abrir.	To turn it on, the app closes Steam, adds the -condebug option to the game (your other options stay the same) and opens Steam again.
+La app cierra Steam, saca la opción -condebug del juego y lo vuelve a abrir.	The app closes Steam, removes the -condebug option from the game and opens Steam again.
+Activar	Turn on
+Desactivar	Turn off
 '@ -split "`r?`n")) {
     $kv = $line -split "`t"
     if ($kv.Count -eq 2) { $script:EN[$kv[0].Replace('\n', "`n")] = $kv[1].Replace('\n', "`n") }
@@ -986,7 +999,11 @@ $itemVersion = New-Object Windows.Forms.ToolStripMenuItem(((L "Versión {0}") -f
 $itemVersion.Enabled = $false
 $itemFan = New-Object Windows.Forms.ToolStripMenuItem((L "Herramienta de fans, sin relación con Valve"))
 $itemFan.Enabled = $false
-[void]$menuGear.Items.AddRange([Windows.Forms.ToolStripItem[]]@($itemAuto, $itemAutoUpd, $itemLang, (New-Object Windows.Forms.ToolStripSeparator), $itemCheckUpd, $itemVersion, $itemFan))
+$itemCondebug = New-Object Windows.Forms.ToolStripMenuItem((L "Aviso al instante de lugar libre"))
+$itemCondebug.ToolTipText = (L "Tu grupo se entera en el momento cuando alguien se va del server en el que estás.")
+$itemCondebug.add_Click({ Show-CondebugSetup })
+$menuGear.add_Opening({ $itemCondebug.Checked = $script:condebugOn })
+[void]$menuGear.Items.AddRange([Windows.Forms.ToolStripItem[]]@($itemAuto, $itemAutoUpd, $itemCondebug, $itemLang, (New-Object Windows.Forms.ToolStripSeparator), $itemCheckUpd, $itemVersion, $itemFan))
 
 # Donaciones (botón "Apoyar" de la barra de abajo): Cafecito (Argentina, en pesos) y Ko-fi (resto del mundo)
 $menuSupport = New-Object Windows.Forms.ContextMenuStrip
@@ -2951,6 +2968,8 @@ function Receive-GroupLine([string]$line) {
     if ($h -notmatch '^[0-9a-f]{16}$') { return }
     # El líder tocó Unirme: ir ya (solo avisos recientes)
     if ($d.go -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$m.time) -le 20) { Receive-GoSignal 'ntfy' $h ([string]$d.go) ([long]$d.t) ([string]$m.id) }
+    # Se fue alguien del server del líder (lo vio en la consola de su juego)
+    if ($d.free -and ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$m.time) -le 20) { Receive-SlotFreeSignal $h ([string]$d.free) ([long]$d.t) }
 }
 # El aviso del líder llega por dos caminos (ntfy y Steam). Se va con el primero y se anota cuánto tardó
 # cada uno. La diferencia entre los dos no depende de que los relojes de las PCs coincidan.
@@ -3523,6 +3542,8 @@ $confirmTimer.add_Tick({ $this.Stop(); Invoke-FollowCheck })
 $script:connectTo = ''; $script:connectAt = [datetime]::MinValue; $script:waitingSlot = $false
 $script:lobbyJoinTo = ''; $script:lobbyJoinAt = [datetime]::MinValue   # última sala a la que te mandé
 $script:slotLobby = ''      # esperando lugar en una partida a la que se entra por su sala (oficiales)
+$script:directLobby = ''    # sala del líder al mandarte directo al server por lugar libre (plan B si falla)
+$script:directFailed = @{}  # server -> $true si ya falló entrar directo por lugar libre (se usa la sala)
 $script:joinTries = @{}     # server -> reintentos tras quedar afuera (tope, para no entrar en un bucle)
 # ¿La última orden "connect" a este server no funcionó? (pasaron 10 s y Steam no dice que estés ahí).
 # Antes eran 25 s: con el server lleno, tu amigo quedaba afuera todo ese rato sin que nadie lo vigilara.
@@ -3562,7 +3583,10 @@ public class L4dSlotWatch {
         return q.ToArray();
     }
     // onFree(jugadores, máximo) se llama una vez, en el hilo de la ventana, al ver un lugar libre.
-    // onSeen(jugadores, máximo, bots) se llama cada vez que cambia la cuenta (para el registro).
+    // onSeen(jugadores, máximo, bots) se llama cada vez que cambia la cuenta (para el registro), y con
+    // (-1, -1, -1) si el server deja de contestar 3 s seguidos. Los oficiales bloquean más de un minuto al que
+    // pregunta más de ~1,5 veces por segundo (medido: cada 0,3 y 0,5 s se bloquea; cada 0,7 y 1 s, no):
+    // por eso se pregunta cada 1 s y, si no contesta, cada 3 s hasta que vuelva.
     public static L4dSlotWatch Start(string addr, int intervalMs, Control ui, Action<int, int> onFree, Action<int, int, int> onSeen) {
         var w = new L4dSlotWatch(); w.Addr = addr;
         var t = new Thread(() => w.Loop(addr, intervalMs, ui, onFree, onSeen));
@@ -3571,6 +3595,7 @@ public class L4dSlotWatch {
     }
     void Loop(string addr, int intervalMs, Control ui, Action<int, int> onFree, Action<int, int, int> onSeen) {
         int lastP = -1, lastM = -1, lastB = -1;
+        var lastReply = DateTime.UtcNow; bool silent = false;
         int c = addr.LastIndexOf(':');
         var ep = new IPEndPoint(IPAddress.Parse(addr.Substring(0, c)), int.Parse(addr.Substring(c + 1)));
         using (var udp = new UdpClient(0)) {
@@ -3588,6 +3613,8 @@ public class L4dSlotWatch {
                         d = udp.Receive(ref from);
                     }
                     if (d.Length > 6 && d[4] == 0x49) {
+                        lastReply = DateTime.UtcNow;
+                        if (silent) { silent = false; lastP = -1; }   // volvió a contestar: anotar la cuenta de nuevo
                         int p = 6;
                         for (int s = 0; s < 4; s++) { while (p < d.Length && d[p] != 0) p++; p++; }   // nombre, mapa, carpeta, juego
                         p += 2;   // appid
@@ -3606,7 +3633,11 @@ public class L4dSlotWatch {
                         }
                     }
                 } catch { }
-                int left = intervalMs - (int)(DateTime.UtcNow - started).TotalMilliseconds;
+                if (!silent && (DateTime.UtcNow - lastReply).TotalSeconds >= 3 && !stop) {
+                    silent = true;
+                    try { if (!ui.IsDisposed && onSeen != null) ui.BeginInvoke(onSeen, -1, -1, -1); } catch { }
+                }
+                int left = (silent ? 3000 : intervalMs) - (int)(DateTime.UtcNow - started).TotalMilliseconds;
                 if (left > 0 && !stop) Thread.Sleep(left);
             }
         }
@@ -3622,29 +3653,39 @@ function Sync-SlotWatch {
     if ($script:slotWatch) { $script:slotWatch.Stop(); $script:slotWatch = $null; Write-AppLog 'Dejo de esperar lugar.' }
     if (-not $want) { return }
     $script:slotSince = Get-Date
-    Write-AppLog "No entraste a $want (lleno). Lo miro cada 0,3 s y te meto apenas se libere un lugar."
+    Write-AppLog "No entraste a $want (lleno). Lo miro cada 1 s y te meto apenas se libere un lugar."
     try {
-        $script:slotWatch = [L4dSlotWatch]::Start($want, 300, $form,
+        $script:slotWatch = [L4dSlotWatch]::Start($want, 1000, $form,
             [Action[int, int]] { param($pl, $mx) Invoke-SlotFree $pl $mx },
-            [Action[int, int, int]] { param($pl, $mx, $bt) Write-AppLog "Server que espero: $pl/$mx (bots: $bt)" })
+            [Action[int, int, int]] { param($pl, $mx, $bt) if ($pl -lt 0) { Write-AppLog "Server que espero: no contesta (¿me bloqueó?). Pruebo cada 3 s." } else { Write-AppLog "Server que espero: $pl/$mx (bots: $bt)" } })
     }
     catch { Write-AppLog "No pude vigilar el server: $($_.Exception.Message)" }
 }
 # Se liberó un lugar: conectar ya, sin la confirmación de 2 s (acá cada segundo cuenta)
-function Invoke-SlotFree([int]$players, [int]$max) {
+# $via = '' si lo vio la vigilancia del server; si no, quién avisó (p. ej. la consola del líder)
+function Invoke-SlotFree([int]$players, [int]$max, [string]$via = '') {
     $addr = if ($script:slotWatch) { $script:slotWatch.Addr } else { '' }
+    if ($script:slotWatch) { try { $script:slotWatch.Stop() } catch {} }
     $script:slotWatch = $null
     $b = if ($script:steamNow) { @($script:steamNow.friends | Where-Object { [string]$_.id -eq $script:groupLeader }) | Select-Object -First 1 }
     if (-not $addr -or -not (Test-Following) -or -not $b -or [string]$b.server -ne $addr -or [string]$script:steamNow.me.server -eq $addr) {
         Write-AppLog "Lugar libre en $addr, pero ya no hace falta (te moviste, pausaste o el líder cambió)."
         Invoke-FollowCheck; return
     }
-    Write-AppLog ("Lugar libre en {0} ({1}/{2}) tras {3:N0} s esperando: entro ya." -f $addr, $players, $max, ((Get-Date) - $script:slotSince).TotalSeconds)
+    $seen = if ($via) { $via } else { "$players/$max" }
+    Write-AppLog ("Lugar libre en {0} ({1}) tras {2:N0} s esperando: entro ya." -f $addr, $seen, ((Get-Date) - $script:slotSince).TotalSeconds)
     $script:waitingSlot = $false; $script:pendingAction = ''; $confirmTimer.Stop()
     $script:joinedServer = $addr
     $script:joinTries[$addr] = 1 + [int]$script:joinTries[$addr]
-    # Oficial al que se entra por su sala: de nuevo por la sala (así es la misma partida del líder)
-    $url = if ($script:slotLobby) { "steam://joinlobby/550/$($script:slotLobby)/$($script:groupLeader)" } else { "steam://connect/$addr" }
+    # Directo al server: es lo más rápido (por la sala tardaba ~2 s más y a veces no entraba). Solo si ya
+    # falló directo en este server (algunos no aceptan conexiones directas), se entra por la sala del líder.
+    if ($script:slotLobby -and $script:directFailed[$addr]) {
+        $url = "steam://joinlobby/550/$($script:slotLobby)/$($script:groupLeader)"
+    } else {
+        $url = "steam://connect/$addr"
+        $script:lobbyJoinTo = ''   # que no cuente como "no entraste a la sala" la sala de antes
+    }
+    $script:directLobby = $script:slotLobby
     $script:slotLobby = ''
     # Sin mirar antes la lista de jugadores (tardaba hasta 1,5 s): Steam ya dijo que no estás ahí, y cada
     # décima cuenta porque otro puede ocupar el lugar. Se trae el juego adelante: estás esperando para entrar.
@@ -3653,6 +3694,210 @@ function Invoke-SlotFree([int]$players, [int]$max) {
     $status.Text = ((L "Se liberó un lugar en el server de {0}: entrando...") -f $(Get-FriendName $script:groupLeader))
 }
 $script:slotOrderAt = [datetime]::MinValue; $script:slotOrderAddr = ''
+
+# --- consola del juego: saber al instante que alguien se fue del server del líder ---
+# El server tarda hasta ~25 s en decir que hay un lugar libre (sigue contando al que se fue), pero el lugar
+# ya está libre: el juego del líder muestra "Player X left the game" en el momento. Para leerlo, el juego
+# tiene que guardar su consola en un archivo (left4dead2\console.log). En L4D2 eso solo se puede con la
+# opción de lanzamiento -condebug (con_logfile está bloqueado: "Unknown command"). Steam la guarda en
+# userdata\<cuenta>\config\localconfig.vdf, que lee al abrir y reescribe al cerrar: para agregarla hay que
+# cerrar Steam, editar y volver a abrirlo. Lo hace la app con un clic (menú de la rueda), si el jugador acepta.
+$script:conLogPath = ''; $script:conLogPos = -1L
+try { $gp = if ($env:L4D2_GAME_DIR) { $env:L4D2_GAME_DIR } else { Find-L4D2Path }; if ($gp) { $script:conLogPath = Join-Path $gp 'left4dead2\console.log' } } catch {}
+function Get-LocalConfigPath {
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+    if (-not $steam -or -not $script:me) { return $null }
+    $acc = [int64]$script:me - 76561197960265728
+    $p = Join-Path $steam "userdata\$acc\config\localconfig.vdf"
+    if (Test-Path $p) { return $p } else { return $null }
+}
+# Agrega o saca -condebug de las opciones de lanzamiento de L4D2 (app 550) en el texto de localconfig.vdf.
+# Recorre las llaves para encontrar UserLocalConfigStore > Software > Valve > Steam > apps > 550 (el archivo
+# tiene otros "550" en otras secciones). Respeta las demás opciones. Devuelve Found/Changed/On/Text.
+function Edit-LaunchOptions([string]$text, [bool]$on) {
+    $want = @('userlocalconfigstore', 'software', 'valve', 'steam', 'apps', '550')
+    $stack = New-Object Collections.Generic.List[string]
+    $key = $null; $lo = $null; $appClose = $null; $appsClose = $null
+    foreach ($m in [regex]::Matches($text, '"((?:[^"\\]|\\.)*)"|\{|\}')) {
+        if ($m.Value -eq '{') { $stack.Add($(if ($null -ne $key) { $key.ToLower() } else { '' })); $key = $null; continue }
+        if ($m.Value -eq '}') {
+            $path = ($stack -join '/')
+            if ($path -eq ($want -join '/') -and -not $appClose) { $appClose = $m }
+            if ($path -eq ($want[0..4] -join '/') -and -not $appsClose) { $appsClose = $m }
+            if ($stack.Count) { $stack.RemoveAt($stack.Count - 1) }
+            $key = $null; continue
+        }
+        if ($null -eq $key) { $key = $m.Groups[1].Value; continue }
+        if ($key -ieq 'LaunchOptions' -and ($stack -join '/') -eq ($want -join '/')) { $lo = $m.Groups[1] }
+        $key = $null
+    }
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $rx = '(^|\s)-condebug(?=\s|$)'
+    if ($lo) {
+        $has = $lo.Value -match $rx
+        if ($has -eq $on) { return @{ Found = $true; Changed = $false; On = $on; Text = $text } }
+        $v = if ($on) { ($lo.Value.Trim() + ' -condebug').Trim() } else { (($lo.Value -replace $rx, '$1') -replace '\s{2,}', ' ').Trim() }
+        return @{ Found = $true; Changed = $true; On = $on; Text = $text.Substring(0, $lo.Index) + $v + $text.Substring($lo.Index + $lo.Length) }
+    }
+    if (-not $on) { return @{ Found = [bool]($appClose -or $appsClose); Changed = $false; On = $false; Text = $text } }
+    $close = if ($appClose) { $appClose } else { $appsClose }
+    if (-not $close) { return @{ Found = $false; Changed = $false; On = $false; Text = $text } }
+    $ls = $text.LastIndexOf("`n", [Math]::Max($close.Index - 1, 0)) + 1
+    $ind = $text.Substring($ls, $close.Index - $ls)
+    $add = if ($appClose) { "$ind`t`"LaunchOptions`"`t`t`"-condebug`"$nl" }
+    else { "$ind`t`"550`"$nl$ind`t{$nl$ind`t`t`"LaunchOptions`"`t`t`"-condebug`"$nl$ind`t}$nl" }
+    return @{ Found = $true; Changed = $true; On = $true; Text = $text.Substring(0, $ls) + $add + $text.Substring($ls) }
+}
+function Test-CondebugOn {
+    $p = Get-LocalConfigPath
+    if (-not $p) { return $false }
+    try { $r = Edit-LaunchOptions ([IO.File]::ReadAllText($p)) $true; return ($r.Found -and -not $r.Changed) } catch { return $false }
+}
+$script:condebugOn = $false
+# Cierra Steam, cambia la opción y lo vuelve a abrir (en segundo plano: tarda unos segundos)
+function Set-Condebug([bool]$on) {
+    $cfg = Get-LocalConfigPath
+    $exe = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamExe
+    if (-not $cfg -or -not $exe) { $status.Text = (L "No encontré la configuración de Steam en esta PC."); return }
+    Write-AppLog "Aviso al instante: $(if ($on) { 'activando' } else { 'desactivando' }) -condebug (reinicio Steam)."
+    $status.Text = (L "Reiniciando Steam para cambiar la opción del juego...")
+    Start-Async 'condebug' {
+        param($exe, $cfg, $on, $fn)
+        . ([scriptblock]::Create("function Edit-LaunchOptions { $fn }"))
+        $was = [bool](Get-Process steam -ErrorAction SilentlyContinue)
+        if ($was) {
+            Start-Process $exe -ArgumentList '-shutdown'
+            $end = (Get-Date).AddSeconds(60)
+            while ((Get-Process steam -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
+            if (Get-Process steam -ErrorAction SilentlyContinue) { return @{ Ok = $false; Err = 'Steam no se cerró' } }
+            Start-Sleep -Seconds 2   # que termine de escribir sus archivos
+        }
+        try {
+            $r = Edit-LaunchOptions ([IO.File]::ReadAllText($cfg)) $on
+            if ($r.Changed) {
+                if (-not (Test-Path "$cfg.q4d-copia")) { Copy-Item $cfg "$cfg.q4d-copia" }   # copia, por las dudas
+                [IO.File]::WriteAllText($cfg, $r.Text, (New-Object Text.UTF8Encoding $false))
+            }
+            $res = @{ Ok = [bool]$r.Found; Changed = $r.Changed; Err = $(if (-not $r.Found) { 'no encontré la sección de L4D2' } else { '' }) }
+        } catch { $res = @{ Ok = $false; Err = $_.Exception.Message } }
+        if ($was) { Start-Process $exe }
+        return $res
+    } @($exe, $cfg, $on, ${function:Edit-LaunchOptions}.ToString()) {
+        param($res, $err)
+        $r = Get-First $res
+        if ($err -or -not $r -or -not $r.Ok) {
+            $why = if ($err) { $err } elseif ($r) { $r.Err } else { '?' }
+            Write-AppLog "Aviso al instante: no pude cambiar -condebug: $why"
+            $status.Text = (L "No pude cambiar la opción del juego. Probá de nuevo con Steam abierto y el juego cerrado.")
+            return
+        }
+        $script:condebugOn = Test-CondebugOn
+        Write-AppLog "Aviso al instante: -condebug $(if ($script:condebugOn) { 'activado' } else { 'desactivado' }) (cambió: $($r.Changed))."
+        $status.Text = if ($script:condebugOn) { (L "Listo: desde la próxima vez que abras el juego, tu grupo se entera al instante cuando se libera un lugar.") } else { (L "Listo: saqué la opción del juego.") }
+    }
+}
+function Show-CondebugSetup {
+    if (Get-Process left4dead2 -ErrorAction SilentlyContinue) { $status.Text = (L "Cerrá el juego y tocá esto de nuevo: para cambiar la opción hay que reiniciar Steam."); return }
+    $on = -not $script:condebugOn
+    $d = New-CondebugDialog $on
+    try { if ($d.ShowDialog($form) -eq 'OK') { Set-Condebug $on } } finally { $d.Dispose() }
+}
+function New-CondebugDialog([bool]$on) {
+    $d = New-Object Windows.Forms.Form
+    $d.Text = (L "Aviso al instante de lugar libre"); $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.StartPosition = 'CenterParent'; $d.ShowInTaskbar = $false; $d.BackColor = $C.Panel; $d.ForeColor = $C.Text
+    $d.ClientSize = New-Object Drawing.Size(480, 250)
+    if ($form.Icon) { $d.Icon = $form.Icon }
+    $title = New-Text (Get-UiText (L "Aviso al instante de lugar libre")) $F.H $C.Text
+    $title.Location = New-Object Drawing.Point(20, 16)
+    $msg = if ($on) { (L "Cuando alguien se va del server, el server tarda hasta 25 s en mostrar el lugar libre. Con esto, tu juego lo ve en el momento y la app le avisa a tu grupo para que entre ya. Alcanza con que lo active el líder.") + "`r`n`r`n" + (L "Para activarlo, la app cierra Steam, agrega la opción -condebug al juego (tus otras opciones quedan igual) y lo vuelve a abrir.") }
+    else { (L "La app cierra Steam, saca la opción -condebug del juego y lo vuelve a abrir.") }
+    $info = New-Text $msg $F.Body $C.Dim
+    $info.AutoSize = $false; $info.Size = New-Object Drawing.Size(440, 130); $info.Location = New-Object Drawing.Point(20, 54)
+    $ok = New-FlatButton $(if ($on) { (L "Activar") } else { (L "Desactivar") }) $C.Accent $C.AccentHi 120 34
+    $ok.Location = New-Object Drawing.Point(340, 200); $ok.DialogResult = 'OK'
+    $cancel = New-FlatButton (L "Cancelar") $C.Card $C.CardHi 110 34
+    $cancel.Location = New-Object Drawing.Point(220, 200); $cancel.DialogResult = 'Cancel'; $d.CancelButton = $cancel
+    $d.Controls.AddRange(@($title, $info, $cancel, $ok))
+    return $d
+}
+# Que el archivo no crezca para siempre: si el juego está cerrado y pasa de 5 MB, se borra (lo vuelve a crear).
+function Reset-GameConsoleLog {
+    if (-not $script:conLogPath -or -not (Test-Path $script:conLogPath)) { return }
+    if (Get-Process left4dead2 -ErrorAction SilentlyContinue) { return }
+    if ((Get-Item $script:conLogPath).Length -gt 5MB) { try { Remove-Item $script:conLogPath -Force } catch {} }
+}
+# Líneas de la consola que dicen que alguien se fue (el mismo texto que aparece en pantalla)
+$script:conLeftRx = @('Player (.+?) left the game', '^Dropped (.+?) from server')
+function Read-GameConsole {
+    if (-not $script:conLogPath) { return }
+    $fi = New-Object IO.FileInfo $script:conLogPath
+    if (-not $fi.Exists) { $script:conLogPos = 0L; return }
+    if ($script:conLogPos -lt 0) { $script:conLogPos = $fi.Length; return }   # al abrir la app: solo lo nuevo
+    if ($fi.Length -lt $script:conLogPos) { $script:conLogPos = 0L }          # el archivo se borró y empezó de nuevo
+    if ($fi.Length -eq $script:conLogPos) { return }
+    $text = ''
+    try {
+        $fs = New-Object IO.FileStream($script:conLogPath, 'Open', 'Read', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            [void]$fs.Seek($script:conLogPos, 'Begin')
+            $buf = New-Object byte[] ([Math]::Min($fi.Length - $script:conLogPos, 1MB))
+            $n = $fs.Read($buf, 0, $buf.Length)
+            $end = [Array]::LastIndexOf($buf, [byte]10, [Math]::Max($n - 1, 0))   # solo líneas completas
+            if ($end -lt 0) { return }
+            $text = [Text.Encoding]::UTF8.GetString($buf, 0, $end + 1)
+            $script:conLogPos += $end + 1
+        } finally { $fs.Dispose() }
+    } catch { return }
+    $left = @(foreach ($line in $text -split "`r?`n") {
+            foreach ($rx in $script:conLeftRx) { if ($line -match $rx) { $line.Trim(); break } }
+        })
+    # Al salir vos del server, el juego escribe "left the game" de todos los demás de golpe: no es un lugar libre
+    if ($left.Count -ge 3) { Write-AppLog "Consola: $($left.Count) salidas juntas (saliste vos del server): no aviso."; return }
+    foreach ($l in $left) { Send-SlotFreeSignal '' $l }
+}
+# Sos el líder y alguien se fue de tu server: avisarle al grupo por su canal de ntfy (el que espera lugar
+# entra ya, sin esperar a que el server lo cuente). Si nadie espera, las apps del grupo lo ignoran.
+$script:freeSentAt = [datetime]::MinValue
+function Send-SlotFreeSignal([string]$who, [string]$line) {
+    $server = if ($script:steamNow) { [string]$script:steamNow.me.server } else { '' }
+    if ($script:groupLeader -or $script:groupCount -lt 2 -or $server -notmatch '^\d{1,3}(\.\d{1,3}){3}:\d+$') { return }
+    Write-AppLog "Consola: se fue alguien de $server ($line): aviso al grupo."
+    if (-not $script:me -or $Screenshot -or $env:L4D2_TEST_NOGROUP -or (Test-NtfyPaused)) { return }
+    if (((Get-Date) - $script:freeSentAt).TotalSeconds -lt 2) { return }
+    $script:freeSentAt = Get-Date
+    $body = @{ h = (Get-SidHash $script:me); free = $server; t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() } | ConvertTo-Json -Compress
+    Start-Async 'free' {
+        param($ch, $body)
+        [void](Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$ch" -TimeoutSec 5 -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8')
+    } @($script:myChannel, $body) {
+        param($res, $err)
+        if ($err) { Write-AppLog "No pude avisar el lugar libre por ntfy: $err"; Set-NtfyError $err }
+    }
+}
+# Llegó el aviso del líder: si estás esperando lugar justo en ese server, entrar ya
+function Receive-SlotFreeSignal([string]$h, [string]$free, [long]$sent) {
+    if (-not $script:groupLeader -or $free -notmatch '^\d{1,3}(\.\d{1,3}){3}:\d+$') { return }
+    $lh = Get-SidHash $script:groupLeader
+    $root = try { Get-PartyRoot $lh $script:partyMap } catch { '' }
+    if ($h -ne $lh -and $h -ne $root) { return }
+    $ms = if ($sent) { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $sent } else { 0 }
+    if (-not (Test-Following) -or -not $script:waitingSlot -or $script:slotTarget -ne $free) {
+        Write-AppLog "Aviso del líder: se liberó un lugar en $free ($ms ms), pero no estoy esperando lugar ahí."
+        return
+    }
+    Invoke-SlotFree 0 0 "aviso de la consola del líder, $ms ms"
+}
+$conTimer = New-Object Windows.Forms.Timer
+$conTimer.Interval = 300
+$conTimer.add_Tick({ try { Read-GameConsole } catch {} })
+if (-not $Screenshot) {
+    try { Reset-GameConsoleLog } catch {}
+    $script:condebugOn = Test-CondebugOn
+    Write-AppLog "Aviso al instante de lugar libre (-condebug): $(if ($script:condebugOn) { 'activado' } else { 'desactivado' })."
+    $conTimer.Start()
+}
+
 # Manda la orden de entrar, salvo que ya estés en ese server (tu nombre en su lista de jugadores):
 # repetir la orden mientras cargás te puede sacar de la partida.
 function Invoke-JoinUnlessThere([string]$server, [string]$url, [string]$msg) {
@@ -3737,7 +3982,7 @@ function Invoke-FollowCheckCore {
     # - Antes de conectar a un server, si Steam no dice dónde estás, se mira tu nombre en su lista de jugadores.
     $action = ''
     # Entraste (a su sala o a su server): no hay nada que reintentar
-    if (($myLobby -and $myLobby -eq $script:lobbyJoinTo) -or ($myServer -and $myServer -eq $bServer)) { $script:lobbyJoinTo = ''; $script:joinTries = @{} }
+    if (($myLobby -and $myLobby -eq $script:lobbyJoinTo) -or ($myServer -and $myServer -eq $bServer)) { $script:lobbyJoinTo = ''; $script:joinTries = @{}; $script:directLobby = '' }
     $tooMany = $bServer -and [int]$script:joinTries[$bServer] -ge 4
     if ($bServer) {
         if ($myServer -eq $bServer) {
@@ -3748,7 +3993,8 @@ function Invoke-FollowCheckCore {
         } elseif (Test-LobbyJoinFailed $bServer $bLobby $myServer $myLobby) {
             # Te mandé a su sala y no entraste: la partida se llenó justo. Se vigila el server cada 1 s y,
             # apenas hay lugar (o si ya lo hay), se entra de nuevo por la sala.
-            if (-not $script:waitingSlot -or $script:slotTarget -ne $bServer) { Write-AppLog "No entraste a la sala $bLobby de $name (partida llena?): espero lugar en $bServer." }
+            # (se compara con cómo estaba antes de este chequeo: waitingSlot se pone en $false al empezar cada uno)
+            if (-not $wasWaiting -or $waitAddr -ne $bServer) { Write-AppLog "No entraste a la sala $bLobby de $name (partida llena?): espero lugar en $bServer." }
             $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = $bLobby
             $script:joinedServer = $bServer
             $status.Text = ((L "La partida de {0} se llenó mientras entrabas: te meto apenas se libere un lugar.") -f $name)
@@ -3757,7 +4003,13 @@ function Invoke-FollowCheckCore {
             # (L4dSlotWatch) y apenas se libera un lugar se conecta en el momento.
             # Siempre en vivo: si ya hay lugar, la vigilancia lo ve en la primera consulta y entra en el momento
             # (antes se usaba la lista de la última búsqueda, que puede tener minutos).
-            $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = ''
+            # Si fue la entrada directa por lugar libre a una partida con sala, la próxima vez se entra por la sala.
+            $lobbyNext = ''
+            if ($script:directLobby -and $bLobby -eq $script:directLobby) {
+                if (-not $script:directFailed[$bServer]) { Write-AppLog "No entraste directo a $bServer tras el lugar libre: la próxima vez entro por la sala $bLobby." }
+                $script:directFailed[$bServer] = $true; $lobbyNext = $bLobby
+            }
+            $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = $lobbyNext
             $status.Text = ((L "El server de {0} está lleno: te meto apenas se libere un lugar.") -f $name)
         } elseif ($bServer -eq $script:joinedServer) {
             $status.Text = ((L "Ya te llevé al server de {0} ({1}). Te llevo de nuevo cuando se mueva.") -f $name, $bServer)
@@ -4150,7 +4402,7 @@ if ($Screenshot) {
             # ejecutan: se anotan en <captura>.slot.txt (junto con lo que la app va decidiendo).
             if ($env:L4D2_FAKE_SLOT) {
                 $script:slotLog = "$Screenshot.slot.txt"
-                function script:Invoke-FollowCommand([string]$url) { [IO.File]::AppendAllText($script:slotLog, "$(Get-Date -Format HH:mm:ss.fff) ORDEN (no ejecutada): $url`r`n"); if ($url -match '^steam://joinlobby/550/(\d+)') { $script:lobbyJoinTo = $Matches[1]; $script:lobbyJoinAt = Get-Date } }
+                function script:Invoke-FollowCommand([string]$url) { [IO.File]::AppendAllText($script:slotLog, "$(Get-Date -Format HH:mm:ss.fff) ORDEN (no ejecutada): $url`r`n"); if ($url -match '^steam://joinlobby/550/(\d+)') { $script:lobbyJoinTo = $Matches[1]; $script:lobbyJoinAt = Get-Date }; if ($url -like 'steam://connect/*') { $script:connectTo = $url.Substring(16); $script:connectAt = Get-Date } }
                 $script:groupLeader = '76561190000000001'; $script:followPaused = $false
                 $script:steamNow = ('{"me":{"server":"","lobby":"","playing":true},"friends":[{"id":"76561190000000001","name":"lider","server":"' + $env:L4D2_FAKE_SLOT + '","lobby":"999"}],"lobbies":{}}') | ConvertFrom-Json
                 $script:lobbyJoinTo = '999'; $script:lobbyJoinAt = (Get-Date).AddSeconds(-10); $script:followLobby = '999'; $script:leaderState = "$($env:L4D2_FAKE_SLOT)|999"
@@ -4250,6 +4502,16 @@ if ($Screenshot) {
                     }
                     # Pruebas: L4D2_SHOT_REPORT=1 dibuja la ventana de reportar (con un texto de ejemplo) y guarda
                     # el JSON que se mandaría, sin mandarlo
+                    # L4D2_SHOT_CONDEBUG=1: dibuja la ventana de activar el aviso al instante (=off: la de desactivar)
+                    if ($env:L4D2_SHOT_CONDEBUG) {
+                        $cd = New-CondebugDialog ($env:L4D2_SHOT_CONDEBUG -ne 'off')
+                        $cd.StartPosition = 'Manual'; $cd.Location = New-Object Drawing.Point(-3000, 0); $cd.Show()
+                        for ($i = 0; $i -lt 10; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 25 }
+                        $cb = New-Object Drawing.Bitmap($cd.Width, $cd.Height)
+                        $cd.DrawToBitmap($cb, (New-Object Drawing.Rectangle(0, 0, $cd.Width, $cd.Height)))
+                        $cb.Save("$Screenshot.condebug.png", [Drawing.Imaging.ImageFormat]::Png)
+                        $cd.Close(); $cd.Dispose()
+                    }
                     if ($env:L4D2_SHOT_REPORT) {
                         $rd = New-ReportDialog
                         $rd.Tag.Box.Text = 'Mi amigo no entró solo cuando se liberó un lugar: tuvo que entrar a mano.'
