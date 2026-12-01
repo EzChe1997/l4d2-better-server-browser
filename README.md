@@ -52,7 +52,8 @@ The app works through your own Steam. There are no accounts and no servers of it
 
 - **Server and lobby lists** come from Steam, the same way the game gets them.
 - **Your group** goes through your Steam status ("rich presence"), which only your Steam friends can see. It is erased when you close the app.
-- **When the group leader clicks Join**, the destination is also sent through [ntfy.sh](https://ntfy.sh) on a secret channel that only your group knows, so it can arrive a bit faster. If ntfy.sh is down, it still arrives through Steam.
+- **When the group leader clicks Join**, the destination is also sent through [ntfy.sh](https://ntfy.sh) on a secret channel that only your group knows, so it can arrive a bit faster. If ntfy.sh is down, it still arrives through Steam. The same channel is used to tell the group when a slot opens on the leader's server.
+- **If you turn on "Instant free-slot alert"** (in the gear menu), the app closes Steam, adds the `-condebug` launch option to the game and opens Steam again. This makes the game save its console to `console.log`. The app only looks there for players leaving the server, and the file never leaves your PC. Before touching Steam's settings, it saves a copy (`localconfig.vdf.q4d-copia`). You can turn it off from the same place.
 - **Avatars** come from public Steam profiles, and **updates** come from this repository.
 - **If you click "Report a problem" and then Send**, what you wrote is sent along with the app's log, if you leave that box checked. The log includes your Steam name, your group friends' names and the servers you joined. It goes to a private channel only I can see.
 

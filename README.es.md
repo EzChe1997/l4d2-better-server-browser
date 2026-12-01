@@ -52,7 +52,8 @@ La app funciona con tu propio Steam. No hay cuentas ni servidores propios.
 
 - **Las listas de servers y salas** vienen de Steam, igual que en el juego.
 - **Tu grupo** viaja por tu estado de Steam ("rich presence"), que solo ven tus amigos de Steam. Se borra al cerrar la app.
-- **Cuando el líder del grupo toca Unirme**, el destino también se manda por [ntfy.sh](https://ntfy.sh) en un canal secreto que solo conoce tu grupo, para que llegue un poco antes. Si ntfy.sh no anda, llega igual por Steam.
+- **Cuando el líder del grupo toca Unirme**, el destino también se manda por [ntfy.sh](https://ntfy.sh) en un canal secreto que solo conoce tu grupo, para que llegue un poco antes. Si ntfy.sh no anda, llega igual por Steam. Por el mismo canal se avisa cuando se libera un lugar en el server del líder.
+- **Si activás "Aviso al instante de lugar libre"** (en la rueda), la app cierra Steam, agrega la opción de lanzamiento `-condebug` al juego y lo vuelve a abrir. Así el juego guarda su consola en `console.log`. La app solo busca ahí cuando alguien se va del server, y el archivo no sale de tu PC. Antes de tocar la configuración de Steam, guarda una copia (`localconfig.vdf.q4d-copia`). Se desactiva desde el mismo lugar.
 - **Los avatares** vienen de los perfiles públicos de Steam, y **las actualizaciones**, de este repositorio.
 - **Si tocás "Reportar un problema" y después Enviar**, se manda lo que escribiste y, si dejás marcada la casilla, el registro de la app. El registro incluye tu nombre de Steam, el de tus amigos del grupo y los servers a los que entraste. Llega a un canal privado al que solo accedo yo.
 
