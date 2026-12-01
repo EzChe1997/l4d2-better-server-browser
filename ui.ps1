@@ -276,6 +276,18 @@ Probable	Likely
 Depende	Depends
 Ups, algo falló (quedó anotado en eventos.log): {0}	Oops, something went wrong (logged to eventos.log): {0}
 Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with Valve
+Reportar un problema	Report a problem
+¿Encontraste un error o te falta algo? Contámelo y me llega directo.	Found a bug or missing something? Tell me and it comes straight to me.
+Contame qué pasó y qué esperabas que pasara. Cuanto más detalle, mejor.	Tell me what happened and what you expected to happen. The more detail, the better.
+Adjuntar el registro de la app (recomendado)	Attach the app's log (recommended)
+El registro dice qué vio y qué hizo la app: incluye tu nombre de Steam, el de tus amigos del grupo y los servers a los que entraste.	The log shows what the app saw and did: it includes your Steam name, your group friends' names and the servers you joined.
+Ver qué se envía	See what gets sent
+Enviar	Send
+Cancelar	Cancel
+Mandando el reporte...	Sending your report...
+¡Gracias! Tu reporte llegó.	Thanks! Your report was sent.
+No pude mandar el reporte ahora: lo mando solo la próxima vez que abras la app.	Couldn't send the report right now: I'll send it automatically next time you open the app.
+Ya estoy mandando un reporte.	Already sending a report.
 '@ -split "`r?`n")) {
     $kv = $line -split "`t"
     if ($kv.Count -eq 2) { $script:EN[$kv[0].Replace('\n', "`n")] = $kv[1].Replace('\n', "`n") }
@@ -340,7 +352,7 @@ function Write-AppLog([string]$msg) {
     if ($Screenshot) { return }
     try {
         if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item $logFile (Join-Path $here 'eventos.anterior.log') -Force }
-        [IO.File]::AppendAllText($logFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg`r`n", (New-Object Text.UTF8Encoding($false)))
+        [IO.File]::AppendAllText($logFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')  $msg`r`n", (New-Object Text.UTF8Encoding($false)))
     } catch {}
 }
 Write-AppLog "=== App abierta (v$AppVersion). Seguir=$([bool]$settings.SteamFollow) a $($settings.FollowSteamId); compartir=$([bool]$settings.Share)"
@@ -993,6 +1005,126 @@ foreach ($sl in $supportLinks) {
         })
     [void]$menuSupport.Items.Add($si)
 }
+# --- reportar un problema ---
+# Manda el texto del jugador y el final de eventos.log a un intermediario en Cloudflare (q4d-reports), que lo pasa
+# a un canal privado de Discord. Solo sale si el jugador toca Enviar. Si no se puede mandar (sin internet), queda
+# guardado en reporte-pendiente.json y se manda solo la próxima vez que se abre la app.
+$script:reportUrl = if ($env:L4D2_REPORT_URL) { $env:L4D2_REPORT_URL } else { 'https://q4d-reports.q4d-reports.workers.dev/report' }
+$reportPendingFile = if ($Screenshot) { "$Screenshot.pendiente.json" } else { Join-Path $here 'reporte-pendiente.json' }
+function Read-SharedText([string]$path) {
+    # eventos.log puede estar abierto para escribir: se lee sin trabarlo
+    $fs = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+    try { return (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+}
+function Get-ReportLog {
+    $max = 600 * 1024
+    $txt = ''
+    try { if (Test-Path $logFile) { $txt = Read-SharedText $logFile } } catch {}
+    $old = Join-Path $here 'eventos.anterior.log'
+    if ($txt.Length -lt $max -and (Test-Path $old)) { try { $txt = (Read-SharedText $old) + $txt } catch {} }
+    if ($txt.Length -gt $max) { $txt = $txt.Substring($txt.Length - $max) }
+    return $txt
+}
+function New-ReportJson([string]$msg, [bool]$withLog) {
+    $os = ''; try { $os = [Environment]::OSVersion.Version.ToString() } catch {}
+    $pc = ([string]$settings.ClientId) -replace '[^0-9a-fA-F]', ''
+    $pc = if ($pc.Length -ge 8) { $pc.Substring(0, 8) } else { $pc }
+    $o = [ordered]@{ v = "$AppVersion"; lang = $script:lang; pc = $pc; os = $os; msg = $msg; log = $(if ($withLog) { Get-ReportLog } else { '' }) }
+    return ($o | ConvertTo-Json -Compress)
+}
+function Send-Report([string]$json, [switch]$Pending) {
+    if ($script:busy['report']) { if (-not $Pending) { $status.Text = (L "Ya estoy mandando un reporte.") }; return }
+    $script:reportJson = $json; $script:reportIsPending = [bool]$Pending
+    if (-not $Pending) { $status.Text = (L "Mandando el reporte...") }
+    Start-Async 'report' {
+        param($url, $json)
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+        try {
+            $r = Invoke-WebRequest $url -Method Post -Body $bytes -ContentType 'application/json; charset=utf-8' -Headers @{ 'X-Q4D' = '1' } -UseBasicParsing -TimeoutSec 30
+            [pscustomobject]@{ Code = [int]$r.StatusCode; Err = '' }
+        } catch {
+            $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+            [pscustomobject]@{ Code = $code; Err = $_.Exception.Message }
+        }
+    } @($script:reportUrl, $json) {
+        param($res, $err)
+        $r = Get-First $res
+        $code = if ($r) { [int]$r.Code } else { 0 }
+        $why = if ($r -and $r.Err) { $r.Err } else { $err }
+        $pend = $script:reportIsPending
+        if ($code -eq 200) {
+            Write-AppLog "Reporte enviado$(if ($pend) { ' (el que había quedado pendiente)' })."
+            Remove-Item $reportPendingFile -ErrorAction SilentlyContinue
+            if (-not $pend) { $status.Text = (L "¡Gracias! Tu reporte llegó.") }
+        } elseif ($code -eq 400 -or $code -eq 413) {
+            Write-AppLog "El reporte fue rechazado ($code): no lo reintento."
+            Remove-Item $reportPendingFile -ErrorAction SilentlyContinue
+        } else {
+            Write-AppLog "No pude mandar el reporte ($code $why): queda guardado para la próxima."
+            try { [IO.File]::WriteAllText($reportPendingFile, $script:reportJson, (New-Object Text.UTF8Encoding($false))) } catch {}
+            if (-not $pend) { $status.Text = (L "No pude mandar el reporte ahora: lo mando solo la próxima vez que abras la app.") }
+        }
+    }
+}
+# Ventana para escribir el reporte. Devuelve sus partes (así las pruebas la pueden dibujar sin abrirla)
+function New-ReportDialog {
+    $d = New-Object Windows.Forms.Form
+    $d.Text = (L "Reportar un problema"); $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.StartPosition = 'CenterParent'; $d.ShowInTaskbar = $false; $d.BackColor = $C.Panel; $d.ForeColor = $C.Text
+    $d.ClientSize = New-Object Drawing.Size(480, 380)
+    if ($form.Icon) { $d.Icon = $form.Icon }
+    $title = New-Text (Get-UiText (L "Reportar un problema")) $F.H $C.Text
+    $title.Location = New-Object Drawing.Point(20, 16)
+    $info = New-Text (L "Contame qué pasó y qué esperabas que pasara. Cuanto más detalle, mejor.") $F.Body $C.Dim
+    $info.AutoSize = $false; $info.Size = New-Object Drawing.Size(440, 40); $info.Location = New-Object Drawing.Point(20, 52)
+    $box = New-Object Windows.Forms.TextBox
+    $box.Multiline = $true; $box.ScrollBars = 'Vertical'; $box.MaxLength = 2000; $box.AcceptsReturn = $true
+    Set-Dark $box
+    $box.Location = New-Object Drawing.Point(20, 94); $box.Size = New-Object Drawing.Size(440, 140)
+    $chk = New-Object Windows.Forms.CheckBox
+    $chk.Text = (L "Adjuntar el registro de la app (recomendado)"); $chk.Checked = $true; $chk.AutoSize = $true
+    $chk.Font = $F.Small; $chk.ForeColor = $C.Text; $chk.BackColor = $C.Panel; $chk.Location = New-Object Drawing.Point(20, 246)
+    $priv = New-Text (L "El registro dice qué vio y qué hizo la app: incluye tu nombre de Steam, el de tus amigos del grupo y los servers a los que entraste.") $F.Small $C.Dim
+    $priv.AutoSize = $false; $priv.Size = New-Object Drawing.Size(440, 36); $priv.Location = New-Object Drawing.Point(20, 272)
+    $lnk = New-Object Windows.Forms.LinkLabel
+    $lnk.Text = (L "Ver qué se envía"); $lnk.AutoSize = $true; $lnk.Font = $F.Small
+    $lnk.LinkColor = $C.Blue; $lnk.ActiveLinkColor = $C.Text; $lnk.BackColor = $C.Panel; $lnk.Location = New-Object Drawing.Point(20, 312)
+    $lnk.add_LinkClicked({ try { if (Test-Path $logFile) { Start-Process notepad.exe -ArgumentList "`"$logFile`"" } } catch {} })
+    $send = New-FlatButton (L "Enviar") $C.Accent $C.AccentHi 120 34
+    $send.Location = New-Object Drawing.Point(340, 330)
+    $cancel = New-FlatButton (L "Cancelar") $C.Card $C.CardHi 110 34
+    $cancel.Location = New-Object Drawing.Point(220, 330)
+    $cancel.DialogResult = 'Cancel'; $d.CancelButton = $cancel
+    $send.add_Click({
+            $dd = $this.FindForm()
+            $p = $dd.Tag
+            if (-not $p.Box.Text.Trim() -and -not $p.Chk.Checked) { $p.Box.Focus(); return }
+            $dd.DialogResult = 'OK'; $dd.Close()
+        })
+    $d.Controls.AddRange(@($title, $info, $box, $chk, $priv, $lnk, $cancel, $send))
+    $d.Tag = @{ Box = $box; Chk = $chk }
+    return $d
+}
+function Show-ReportDialog {
+    $d = New-ReportDialog
+    try {
+        if ($d.ShowDialog($form) -ne 'OK') { return }
+        $p = $d.Tag
+        Write-AppLog "Reporte: el jugador tocó Enviar (registro adjunto: $($p.Chk.Checked))."
+        Send-Report (New-ReportJson $p.Box.Text.Trim() $p.Chk.Checked)
+    } finally { $d.Dispose() }
+}
+# Un reporte que no se pudo mandar se reintenta solo, unos segundos después de abrir la app
+$reportRetry = New-Object Windows.Forms.Timer
+$reportRetry.Interval = 8000
+$reportRetry.add_Tick({
+        $this.Stop()
+        if ($Screenshot -or -not (Test-Path $reportPendingFile)) { return }
+        try { $j = [IO.File]::ReadAllText($reportPendingFile); if ($j) { Send-Report $j -Pending } } catch {}
+    })
+$reportRetry.Start()
+
 $btnGear.add_Click({ Show-ChipMenu $btnGear $menuGear })
 function Update-GameButton {
     $short = @{ versus = 'Versus'; mutation12 = (L "Versus realista"); mutation15 = (L "Versus supervivencia"); scavenge = (L "Búsqueda") }
@@ -1607,9 +1739,18 @@ $btnSupport.Margin = New-Object Windows.Forms.Padding(0, 4, 10, 0)
 $btnSupport.Fit()
 $tips.SetToolTip($btnSupport, (L "La app es y va a seguir siendo gratis. Si te sirve, podés invitarme un café."))
 $btnSupport.add_Click({ Show-ChipMenu $btnSupport $menuSupport -Up })
+$btnReport = New-Object L4dPill
+$btnReport.Value = (L "Reportar un problema"); $btnReport.ValueFont = $F.Small; $btnReport.Chevron = $false; $btnReport.PadX = 10
+$btnReport.ValueColor = $C.Dim; $btnReport.Fill = $C.Panel; $btnReport.Hover = $C.Card; $btnReport.FillActive = $C.Card
+$btnReport.Border = RGB 62 60 56; $btnReport.BorderActive = $C.Dim
+$btnReport.BackColor = $C.Panel; $btnReport.Height = 22; $btnReport.Cursor = 'Hand'
+$btnReport.Margin = New-Object Windows.Forms.Padding(0, 4, 8, 0)
+$btnReport.Fit()
+$tips.SetToolTip($btnReport, (L "¿Encontraste un error o te falta algo? Contámelo y me llega directo."))
+$btnReport.add_Click({ Show-ReportDialog })
 $lblVer = New-Text "v$AppVersion" $F.Small $C.Dim
 $lblVer.Margin = New-Object Windows.Forms.Padding(0, 7, 0, 0)
-$statusRight.Controls.AddRange(@($btnRestart, $btnSupport, $lblVer))
+$statusRight.Controls.AddRange(@($btnRestart, $btnReport, $btnSupport, $lblVer))
 $statusBar.Controls.Add($statusRight)
 $statusRight.BringToFront()
 
@@ -3420,14 +3561,16 @@ public class L4dSlotWatch {
         if (challenge != null) q.AddRange(challenge);
         return q.ToArray();
     }
-    // onFree(jugadores, máximo) se llama una vez, en el hilo de la ventana, al ver un lugar libre
-    public static L4dSlotWatch Start(string addr, int intervalMs, Control ui, Action<int, int> onFree) {
+    // onFree(jugadores, máximo) se llama una vez, en el hilo de la ventana, al ver un lugar libre.
+    // onSeen(jugadores, máximo, bots) se llama cada vez que cambia la cuenta (para el registro).
+    public static L4dSlotWatch Start(string addr, int intervalMs, Control ui, Action<int, int> onFree, Action<int, int, int> onSeen) {
         var w = new L4dSlotWatch(); w.Addr = addr;
-        var t = new Thread(() => w.Loop(addr, intervalMs, ui, onFree));
+        var t = new Thread(() => w.Loop(addr, intervalMs, ui, onFree, onSeen));
         t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
         return w;
     }
-    void Loop(string addr, int intervalMs, Control ui, Action<int, int> onFree) {
+    void Loop(string addr, int intervalMs, Control ui, Action<int, int> onFree, Action<int, int, int> onSeen) {
+        int lastP = -1, lastM = -1, lastB = -1;
         int c = addr.LastIndexOf(':');
         var ep = new IPEndPoint(IPAddress.Parse(addr.Substring(0, c)), int.Parse(addr.Substring(c + 1)));
         using (var udp = new UdpClient(0)) {
@@ -3450,6 +3593,11 @@ public class L4dSlotWatch {
                         p += 2;   // appid
                         if (p + 1 < d.Length) {
                             int players = d[p], max = d[p + 1];
+                            int bots = p + 2 < d.Length ? d[p + 2] : -1;
+                            if ((players != lastP || max != lastM || bots != lastB) && onSeen != null && !stop) {
+                                lastP = players; lastM = max; lastB = bots;
+                                try { if (!ui.IsDisposed) ui.BeginInvoke(onSeen, players, max, bots); } catch { }
+                            }
                             if (max > 0 && players < max && !stop) {
                                 stop = true;
                                 try { if (!ui.IsDisposed) ui.BeginInvoke(onFree, players, max); } catch { }
@@ -3474,8 +3622,12 @@ function Sync-SlotWatch {
     if ($script:slotWatch) { $script:slotWatch.Stop(); $script:slotWatch = $null; Write-AppLog 'Dejo de esperar lugar.' }
     if (-not $want) { return }
     $script:slotSince = Get-Date
-    Write-AppLog "No entraste a $want (lleno). Lo miro cada 1 s y te meto apenas se libere un lugar."
-    try { $script:slotWatch = [L4dSlotWatch]::Start($want, 1000, $form, [Action[int, int]] { param($pl, $mx) Invoke-SlotFree $pl $mx }) }
+    Write-AppLog "No entraste a $want (lleno). Lo miro cada 0,3 s y te meto apenas se libere un lugar."
+    try {
+        $script:slotWatch = [L4dSlotWatch]::Start($want, 300, $form,
+            [Action[int, int]] { param($pl, $mx) Invoke-SlotFree $pl $mx },
+            [Action[int, int, int]] { param($pl, $mx, $bt) Write-AppLog "Server que espero: $pl/$mx (bots: $bt)" })
+    }
     catch { Write-AppLog "No pude vigilar el server: $($_.Exception.Message)" }
 }
 # Se liberó un lugar: conectar ya, sin la confirmación de 2 s (acá cada segundo cuenta)
@@ -3494,8 +3646,13 @@ function Invoke-SlotFree([int]$players, [int]$max) {
     # Oficial al que se entra por su sala: de nuevo por la sala (así es la misma partida del líder)
     $url = if ($script:slotLobby) { "steam://joinlobby/550/$($script:slotLobby)/$($script:groupLeader)" } else { "steam://connect/$addr" }
     $script:slotLobby = ''
-    Invoke-JoinUnlessThere $addr $url ((L "Se liberó un lugar en el server de {0}: entrando...") -f $(Get-FriendName $script:groupLeader))
+    # Sin mirar antes la lista de jugadores (tardaba hasta 1,5 s): Steam ya dijo que no estás ahí, y cada
+    # décima cuenta porque otro puede ocupar el lugar. Se trae el juego adelante: estás esperando para entrar.
+    $script:slotOrderAt = Get-Date; $script:slotOrderAddr = $addr
+    Invoke-FollowCommand $url -Bring
+    $status.Text = ((L "Se liberó un lugar en el server de {0}: entrando...") -f $(Get-FriendName $script:groupLeader))
 }
+$script:slotOrderAt = [datetime]::MinValue; $script:slotOrderAddr = ''
 # Manda la orden de entrar, salvo que ya estés en ese server (tu nombre en su lista de jugadores):
 # repetir la orden mientras cargás te puede sacar de la partida.
 function Invoke-JoinUnlessThere([string]$server, [string]$url, [string]$msg) {
@@ -3533,6 +3690,7 @@ function Invoke-FollowCheck {
     Sync-SlotWatch
 }
 function Invoke-FollowCheckCore {
+    $wasWaiting = $script:waitingSlot; $waitAddr = $script:slotTarget
     $script:waitingSlot = $false
     if (-not (Test-Following)) { return }
     $fid = $script:groupLeader
@@ -3542,6 +3700,20 @@ function Invoke-FollowCheckCore {
     if (-not $b.Count) { $status.Text = ((L "{0} no está jugando L4D2 ahora.") -f $name); return }
     $b = $b[0]; $mine = $script:steamNow.me
     $bServer = [string]$b.server; $bLobby = [string]$b.lobby; $myServer = [string]$mine.server; $myLobby = [string]$mine.lobby
+
+    # Para medir la espera de lugar: cuánto tardaste en entrar después de la orden, o si entraste a mano
+    if ($script:slotOrderAddr) {
+        $secs = ((Get-Date) - $script:slotOrderAt).TotalSeconds
+        if ($myServer -eq $script:slotOrderAddr) {
+            Write-AppLog ("Entraste a {0}: Steam te muestra ahí {1:N1} s después de la orden por lugar libre." -f $myServer, $secs)
+            $script:slotOrderAddr = ''
+        } elseif ($secs -gt 60) {
+            Write-AppLog "A 60 s de la orden por lugar libre, Steam no te muestra en $($script:slotOrderAddr) (no entraste o se ocupó el lugar)."
+            $script:slotOrderAddr = ''
+        }
+    } elseif ($wasWaiting -and $waitAddr -and $myServer -eq $waitAddr) {
+        Write-AppLog ("Entraste a {0} por tu cuenta tras {1:N0} s esperando lugar: la app no vio el lugar libre antes." -f $myServer, ((Get-Date) - $script:slotSince).TotalSeconds)
+    }
 
     $state = "$bServer|$bLobby"
     if ($state -ne $script:leaderState) { Write-AppLog "Líder ${name}: server='$bServer' lobby='$bLobby'   (yo: server='$myServer' lobby='$myLobby')" }
@@ -3583,17 +3755,10 @@ function Invoke-FollowCheckCore {
         } elseif ($bServer -eq $script:joinedServer -and (Test-ConnectFailed $bServer $myServer)) {
             # Te mandé a su server pero no entraste (casi siempre: estaba lleno). Se mira el server cada 1 s
             # (L4dSlotWatch) y apenas se libera un lugar se conecta en el momento.
-            $info = $script:whereInfo[$bServer]
-            $full = $info -and [int]$info.Players -ge [int]$info.MaxPlayers
-            if ($full -or -not $info) {
-                $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = ''
-                $status.Text = ((L "El server de {0} está lleno: te meto apenas se libere un lugar.") -f $name)
-            } elseif (((Get-Date) - $script:connectAt).TotalSeconds -ge 12) {
-                Write-AppLog "Se liberó un lugar en $bServer ($($info.Players)/$($info.MaxPlayers)): reintento."
-                $script:joinedServer = ''
-                $script:joinTries[$bServer] = 1 + [int]$script:joinTries[$bServer]
-                $action = "connect|$bServer"
-            }
+            # Siempre en vivo: si ya hay lugar, la vigilancia lo ve en la primera consulta y entra en el momento
+            # (antes se usaba la lista de la última búsqueda, que puede tener minutos).
+            $script:waitingSlot = $true; $script:slotTarget = $bServer; $script:slotLobby = ''
+            $status.Text = ((L "El server de {0} está lleno: te meto apenas se libere un lugar.") -f $name)
         } elseif ($bServer -eq $script:joinedServer) {
             $status.Text = ((L "Ya te llevé al server de {0} ({1}). Te llevo de nuevo cuando se mueva.") -f $name, $bServer)
         } elseif (($bLobby -and ($myLobby -eq $bLobby -or $script:followLobby -eq $bLobby)) -or (-not $bLobby -and $script:followLobby -and $prevLobby -eq $script:followLobby)) {
@@ -3708,10 +3873,11 @@ $refocusTimer.add_Tick({
     })
 
 # Manda una orden steam:// al juego (seguir) y, si el juego estaba adelante, lo mantiene adelante
-function Invoke-FollowCommand([string]$url) {
+function Invoke-FollowCommand([string]$url, [switch]$Bring) {
     $front = $false
     try { $front = [GameFocus]::IsFront() } catch {}
-    Write-AppLog "ORDEN: $url  (juego adelante: $front)"
+    Write-AppLog "ORDEN: $url  (juego adelante: $front$(if ($Bring -and -not $front) { '; lo traigo adelante' }))"
+    if ($Bring -and -not $front) { try { [void][GameFocus]::Restore() } catch {}; $front = $true }
     if (-not $front) { [System.Media.SystemSounds]::Asterisk.Play() }   # jugando no: ya se ve que el juego conecta
     if ($url -like 'steam://connect/*') { $script:connectTo = $url.Substring(16); $script:connectAt = Get-Date; $failCheck.Stop(); $failCheck.Start() }
     # Sala: anotar a cuál y cuándo, para darse cuenta si no entraste (sala o partida llena)
@@ -4081,6 +4247,25 @@ if ($Screenshot) {
                         $dump += "apoyar: $($btnSupport.Bounds) dentro de $($statusRight.Bounds); menú $($menuSupport.Bounds); botón en pantalla $($btnSupport.PointToScreen([Drawing.Point]::Empty))"
                         [IO.File]::WriteAllText("$Screenshot.menu.txt", ($dump -join "`r`n"), (New-Object Text.UTF8Encoding $true))
                         $menuSupport.Close()
+                    }
+                    # Pruebas: L4D2_SHOT_REPORT=1 dibuja la ventana de reportar (con un texto de ejemplo) y guarda
+                    # el JSON que se mandaría, sin mandarlo
+                    if ($env:L4D2_SHOT_REPORT) {
+                        $rd = New-ReportDialog
+                        $rd.Tag.Box.Text = 'Mi amigo no entró solo cuando se liberó un lugar: tuvo que entrar a mano.'
+                        $rd.StartPosition = 'Manual'; $rd.Location = New-Object Drawing.Point(-3000, 0); $rd.Show()
+                        for ($i = 0; $i -lt 10; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 25 }
+                        $rb = New-Object Drawing.Bitmap($rd.Width, $rd.Height)
+                        $rd.DrawToBitmap($rb, (New-Object Drawing.Rectangle(0, 0, $rd.Width, $rd.Height)))
+                        $rb.Save("$Screenshot.report.png", [Drawing.Imaging.ImageFormat]::Png)
+                        [IO.File]::WriteAllText("$Screenshot.report.json", (New-ReportJson $rd.Tag.Box.Text $true), (New-Object Text.UTF8Encoding($false)))
+                        $rd.Close(); $rd.Dispose()
+                        # L4D2_SHOT_REPORT=send: además lo manda (a L4D2_REPORT_URL) y anota cómo terminó
+                        if ($env:L4D2_SHOT_REPORT -eq 'send') {
+                            Send-Report (New-ReportJson 'Prueba de envío desde la app: Líder, ñ, áéíóú' $true)
+                            for ($i = 0; $i -lt 400 -and $script:busy['report']; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+                            [IO.File]::WriteAllText("$Screenshot.report.result.txt", "estado: $($status.Text)`r`npendiente guardado: $(Test-Path $reportPendingFile)", (New-Object Text.UTF8Encoding($true)))
+                        }
                     }
                     $form.Close()
                 })
