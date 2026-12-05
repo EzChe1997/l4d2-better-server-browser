@@ -8,13 +8,13 @@
 
 Gratis, sin publicidad y sin crear ninguna cuenta.
 
-> **Acceso anticipado:** Queue 4 Dead ya se puede usar, y la sigo mejorando todo el tiempo. Si encontrás un error o te falta algo, contámelo en [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). Si te gusta, [apoyar el proyecto](#apoyá-el-proyecto) me ayuda a dedicarle más tiempo.
+> **Acceso anticipado:** Queue 4 Dead ya se puede usar, y la sigo mejorando todo el tiempo. Si encontrás un error o te falta algo, contámelo en [Issues](https://github.com/EzChe1997/queue-4-dead/issues). Si te gusta, [apoyar el proyecto](#apoyá-el-proyecto) me ayuda a dedicarle más tiempo.
 
 ![Queue 4 Dead funcionando](docs/screenshot-es.png)
 
 ## Descarga
 
-1. Bajá **`queue-4-dead.zip`** de la [última versión](https://github.com/EzChe1997/l4d2-better-server-browser/releases/latest).
+1. Bajá **`queue-4-dead.zip`** de la [última versión](https://github.com/EzChe1997/queue-4-dead/releases/latest).
 2. Descomprimilo en cualquier carpeta (por ejemplo, Documentos).
 3. Hacé doble clic en **`Queue 4 Dead.bat`**. La primera vez, también agrega Queue 4 Dead al menú Inicio.
 
@@ -68,7 +68,9 @@ Queue 4 Dead es gratis y lo va a seguir siendo. Si te sirve, podés invitarme un
 
 ## Colaborar
 
-Si encontrás un error, lo más fácil es el botón **Reportar un problema** de la app: me llega con el registro y lo puedo revisar. Las ideas y los errores también se reciben en [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). Los pull requests también son bienvenidos: cada cambio se revisa antes de sumarlo.
+Si encontrás un error, lo más fácil es el botón **Reportar un problema** de la app: me llega con el registro y lo puedo revisar. Las ideas y los errores también se reciben en [Issues](https://github.com/EzChe1997/queue-4-dead/issues). Los pull requests también son bienvenidos: cada cambio se revisa antes de sumarlo.
+
+Para cualquier otra cosa, podés escribirme a [ezche.contacto@gmail.com](mailto:ezche.contacto@gmail.com).
 
 ## Licencia
 

@@ -8,13 +8,13 @@
 
 Free, no ads, no account needed.
 
-> **Early Access:** Queue 4 Dead is ready to use, and I keep improving it all the time. If something breaks or you're missing a feature, tell me in [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). If you like it, [supporting the project](#support-the-project) helps me spend more time on it.
+> **Early Access:** Queue 4 Dead is ready to use, and I keep improving it all the time. If something breaks or you're missing a feature, tell me in [Issues](https://github.com/EzChe1997/queue-4-dead/issues). If you like it, [supporting the project](#support-the-project) helps me spend more time on it.
 
 ![Queue 4 Dead in action](docs/screenshot-en.png)
 
 ## Download
 
-1. Download **`queue-4-dead.zip`** from the [latest release](https://github.com/EzChe1997/l4d2-better-server-browser/releases/latest).
+1. Download **`queue-4-dead.zip`** from the [latest release](https://github.com/EzChe1997/queue-4-dead/releases/latest).
 2. Extract it to any folder (for example, Documents).
 3. Double-click **`Queue 4 Dead.bat`**. The first time, it also adds Queue 4 Dead to your Start menu.
 
@@ -68,7 +68,9 @@ Queue 4 Dead is free and will stay free. If it helps you, you can buy me a coffe
 
 ## Contributing
 
-If you find a bug, the easiest way is the app's **Report a problem** button: it reaches me with the log so I can look into it. Ideas and bug reports are also welcome in [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues). Pull requests are welcome too: every change is reviewed before it's merged.
+If you find a bug, the easiest way is the app's **Report a problem** button: it reaches me with the log so I can look into it. Ideas and bug reports are also welcome in [Issues](https://github.com/EzChe1997/queue-4-dead/issues). Pull requests are welcome too: every change is reviewed before it's merged.
+
+For anything else, you can write to me at [ezche.contacto@gmail.com](mailto:ezche.contacto@gmail.com).
 
 ## License
 
