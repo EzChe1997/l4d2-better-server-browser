@@ -10,6 +10,8 @@ Free, no ads, no account needed.
 
 > **Early Access:** Queue 4 Dead is ready to use, and I keep improving it all the time. If something breaks or you're missing a feature, tell me in [Issues](https://github.com/EzChe1997/queue-4-dead/issues). If you like it, [supporting the project](#support-the-project) helps me spend more time on it.
 
+> **How it was made:** Queue 4 Dead was built with AI (Claude, by Anthropic). I came up with the idea, decided how every part should work and tested it a lot with my friends, but the code was written by the AI and I haven't reviewed it line by line. The code is public here, so anyone can check it. If you find something wrong, please tell me in [Issues](https://github.com/EzChe1997/queue-4-dead/issues).
+
 ![Queue 4 Dead in action](docs/screenshot-en.png)
 
 ## Download

@@ -10,6 +10,8 @@ Gratis, sin publicidad y sin crear ninguna cuenta.
 
 > **Acceso anticipado:** Queue 4 Dead ya se puede usar, y la sigo mejorando todo el tiempo. Si encontrás un error o te falta algo, contámelo en [Issues](https://github.com/EzChe1997/queue-4-dead/issues). Si te gusta, [apoyar el proyecto](#apoyá-el-proyecto) me ayuda a dedicarle más tiempo.
 
+> **Cómo se hizo:** Queue 4 Dead se hizo con IA (Claude, de Anthropic). La idea, cómo tiene que funcionar cada parte y las pruebas con mis amigos son míos, pero el código lo escribió la IA y no lo revisé línea por línea. El código es público, así que cualquiera puede revisarlo. Si encontrás algo mal, avisame en [Issues](https://github.com/EzChe1997/queue-4-dead/issues).
+
 ![Queue 4 Dead funcionando](docs/screenshot-es.png)
 
 ## Descarga
