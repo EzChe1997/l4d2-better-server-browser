@@ -1,10 +1,10 @@
 {
-    "version":  21,
-    "notes":  "Esperar lugar en un server lleno anda de nuevo (los servers oficiales bloqueaban a la app por preguntar muy seguido) y entra directo al server. Nuevo en la rueda: Aviso al instante de lugar libre, para que tu grupo entre apenas alguien se va.",
-    "date":  "2026-12-01 12:30",
+    "version":  22,
+    "notes":  "Textos en inglés revisados. El filtro de campañas achicado ahora dice Campañas en vez de solo Todas. El título de la ventana lleva el nombre del autor en vez de la versión, y el menú Apoyar dice solo Cafecito y Ko-fi.",
+    "date":  "2026-12-04 21:52",
     "files":  {
-                  "finder.ps1":  "295b0a0e2444966c3702037b77e1c0578c0fdcfcdfdfc69cb8566027869e95b5",
-                  "ui.ps1":  "72504e3dcc0e5c1271d461c1874523ebcf3f4efde977527aae8d30475f54f3a6",
+                  "finder.ps1":  "ceab5aa20206cc200b1e2452be5a89d06f8f2731c0594f2a7b949d2d2e6207e5",
+                  "ui.ps1":  "86e4313497cd85b1cce1a601c74e759b2400c0c52c4b34f6674efa19e2d83b3d",
                   "vpk.ps1":  "a33358afe20ca8d31901f90d36340322c476b68899215d26a9ee91daad9d40c5",
                   "lobbies.ps1":  "2c10ee9997bd28a1c2f04afde54a8a3c43b5dd468142d964aafb542efb1a4ac1"
               }

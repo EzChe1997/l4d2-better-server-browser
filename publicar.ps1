@@ -58,13 +58,13 @@ if (-not $NoPush) {
         $notes = @'
 **Download `queue-4-dead.zip` below**, extract it anywhere and double-click `Queue 4 Dead.bat`. You need Windows 10 or 11, Steam open and Left 4 Dead 2 installed. The app updates itself from then on.
 
-Queue 4 Dead is in Early Access: ready to use, and still improving. Found a bug or missing something? Tell me in [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues).
+Queue 4 Dead is in Early Access: ready to use, and still improving. Found a bug or missing something? Tell me in [Issues](https://github.com/EzChe1997/queue-4-dead/issues).
 
 ---
 
 **Bajá `queue-4-dead.zip` acá abajo**, descomprimilo donde quieras y hacé doble clic en `Queue 4 Dead.bat`. Necesitás Windows 10 u 11, Steam abierto y Left 4 Dead 2 instalado. Desde ahí la app se actualiza sola.
 
-Queue 4 Dead está en acceso anticipado: ya se puede usar y la sigo mejorando. ¿Encontraste un error o te falta algo? Contámelo en [Issues](https://github.com/EzChe1997/l4d2-better-server-browser/issues).
+Queue 4 Dead está en acceso anticipado: ya se puede usar y la sigo mejorando. ¿Encontraste un error o te falta algo? Contámelo en [Issues](https://github.com/EzChe1997/queue-4-dead/issues).
 '@
         $notesFile = Join-Path $env:TEMP 'q4d-release-notes.md'
         [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding($false)))

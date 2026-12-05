@@ -63,11 +63,11 @@ Actualizarse sola al abrir	Update itself on launch
 Agregar a favoritos	Add to favorites
 Ajustes: actualizar sola, actualizaciones e idioma	Settings: auto refresh, updates and language
 Al volver a esta ventana (si la lista tiene más de 2 min) y al salir de una partida o sala.	When you come back to this window (if the list is over 2 min old) and when you leave a game or lobby.
-Alguien salió del grupo: ahora son {0}.	Someone left the group: you're {0} now.
+Alguien salió del grupo: ahora son {0}.	Someone left the group: there are {0} of you now.
 Amigo	Friend
 Buscando actualizaciones...	Checking for updates...
-Buscando partidas en curso...	Searching games in progress...
-Buscando salas de espera...	Searching lobbies...
+Buscando partidas en curso...	Searching for games in progress...
+Buscando salas de espera...	Searching for lobbies...
 Buscando...	Searching...
 Buscar	Search
 Buscar actualizaciones	Check for updates
@@ -88,13 +88,13 @@ ESTUVISTE HACE {0} H	YOU WERE HERE {0} H AGO
 ESTUVISTE HACE {0} MIN	YOU WERE HERE {0} MIN AGO
 ESTUVISTE RECIÉN	YOU WERE JUST HERE
 ESTÁS ACÁ	YOU'RE HERE
-El grupo tiene {0} jugadores: en versus entran hasta 4 por equipo.	The group has {0} players: versus fits up to 4 per team.
+El grupo tiene {0} jugadores: en versus entran hasta 4 por equipo.	Your group has {0} players: versus allows up to 4 per team.
 El seguimiento está en pausa: tocá para que te vuelva a llevar con el líder.	Following is paused: click to go back to following the leader.
 El server de {0} está lleno: te meto apenas se libere un lugar.	{0}'s server is full: I'll get you in as soon as a slot opens.
 Elegí cuántos son y tocá Buscar.	Choose how many you are and click Search.
 Elegí un amigo y entrás a su grupo: la app te lleva a su server o sala cada vez que se mueve.	Pick a friend to join their group: the app takes you to their server or lobby every time they move.
 English (pronto)	English
-Entrando a la sala...  Si "Compartir mi partida" está tildado, tus amigos que te siguen entran solos.	Joining the lobby...  If "Share my game" is checked, friends following you join automatically.
+Entrando a la sala...  Tus amigos del grupo te siguen solos.	Joining the lobby...  Friends in your group will follow you automatically.
 Entrando a {0}...  Si quedan en equipos distintos: ESC > Cambiar de equipo.	Joining {0}...  If you end up on different teams: ESC > Change team.
 Entrando al server...	Joining the server...
 Español	Español
@@ -115,14 +115,12 @@ Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with 
 ♥  Apoyar	♥  Support
 La app es y va a seguir siendo gratis. Si te sirve, podés invitarme un café.	The app is free and will stay free. If it helps you, you can buy me a coffee.
 Es gratis y lo va a seguir siendo. Si te sirve, invitame un café:	It's free and will stay free. If it helps you, buy me a coffee:
-Cafecito  ·  en pesos, desde Argentina	Cafecito  ·  in pesos, from Argentina
-Ko-fi  ·  en dólares, desde otros países	Ko-fi  ·  in dollars, from anywhere else
 Host local	Local host
 Ideales primero	Best match first
 Idioma	Language
 Incluir mutaciones	Include mutations
 Incluir servers de más de 8	Include servers with more than 8
-Incluir solo amigos	Include friends only
+Incluir solo amigos	Include friends-only
 Instala las versiones nuevas de la app apenas la abrís.	Installs new versions of the app as soon as you open it.
 JUSTO PARA USTEDES	JUST RIGHT FOR YOU
 Jugás solo por ahora.	You're playing solo for now.
@@ -130,8 +128,8 @@ Abrí L4D2 para ver a tu grupo.	Open L4D2 to see your group.
 La partida de {0} se llenó mientras entrabas: te meto apenas se libere un lugar.	{0}'s game filled up while you were joining: I'll get you in as soon as a slot opens.
 La partida del lobby de {0} arrancó: entrás con el lobby.	The game from {0}'s lobby started: you're going in with the lobby.
 Las partidas en curso de la lista de Steam son todas de servers dedicados. Las que hostea un jugador aparecen en "Salas de espera".	Games in progress from Steam's list are all on dedicated servers. Player-hosted ones show up in "Lobbies".
-Las salas de espera son partidas comunes del juego: no hay ZoneMod ni competitivos. Para eso mirá "Partidas en curso".	Lobbies are regular game matches: there's no ZoneMod or competitive. For those, check "Games in progress".
-Link copiado. Pegáselo a tus amigos (Discord/WhatsApp).	Link copied. Paste it to your friends (Discord/WhatsApp).
+Las salas de espera son partidas comunes del juego: no hay ZoneMod ni competitivos. Para eso mirá "Partidas en curso".	Lobbies are regular matchmaking games: no ZoneMod or competitive configs. For those, check "Games in progress".
+Link copiado. Pegáselo a tus amigos (Discord/WhatsApp).	Link copied. Send it to your friends (Discord, WhatsApp...).
 Lleno	Full
 Líder	Leader
 Líder del grupo: los demás lo siguen a su server o sala	Group leader: everyone else follows them to their server or lobby
@@ -154,23 +152,23 @@ Más opciones: servers grandes, solo amigos y mutaciones	More options: large ser
 Más seguros	Safest
 Más seguros primero	Safest first
 Nada coincide con estos filtros ahora. Probá con otra campaña, modo o tipo de server.	Nothing matches these filters right now. Try another campaign, mode or server type.
-Nada con estos filtros. Casi todos los servers ZoneMod y de mapas custom están en EE.UU. (150-190 ms): subí el ping máximo a 200 y tocá Buscar.	Nothing with these filters. Almost all ZoneMod and custom map servers are in the US (150-190 ms): raise max ping to 200 and click Search.
+Nada con estos filtros. Casi todos los servers ZoneMod y de mapas custom están en EE.UU. (150-190 ms): subí el ping máximo a 200 y tocá Buscar.	Nothing matches these filters. Almost all ZoneMod and custom map servers are in the US (150-190 ms): raise max ping to 200 and click Search.
 Ningún amigo con L4D2 o la app abierta ahora	No friends with L4D2 or the app open right now
 No encuentro Left 4 Dead 2 instalado.	Can't find Left 4 Dead 2 installed.
-No encuentro tu cuenta de Steam: abrí Steam.	Can't find your Steam account: open Steam.
+No encuentro tu cuenta de Steam: abrí Steam.	Can't find your Steam account: make sure Steam is open.
 No hay salas de espera de versus con lugar para ustedes ahora. Probá de nuevo en un rato.	No versus lobbies with room for you right now. Try again in a bit.
 No hay servers con lugar. Probá subir el ping máximo o buscar de nuevo en un rato.	No servers with room. Try raising max ping or search again in a bit.
 No pude abrir la prueba: {0}	Couldn't open the test: {0}
 No pude buscar actualizaciones: {0}	Couldn't check for updates: {0}
 No pude meterte en el server de {0} después de 4 intentos. Entrá a mano o esperá a que se mueva.	Couldn't get you into {0}'s server after 4 tries. Join manually or wait for them to move.
-OFICIAL VALVE	OFFICIAL VALVE
+OFICIAL VALVE	VALVE OFFICIAL
 Oficiales de Valve	Valve official
-Oficiales sin sala pública	Official with no public lobby
+Oficiales sin sala pública	Official, no public lobby
 Otra región	Other region
-Otro (20 a 400 ms), y Enter:	Other (20 to 400 ms), then Enter:
+Otro (20 a 400 ms), y Enter:	Custom (20–400 ms), press Enter:
 PRIVADA	PRIVATE
 Para jugar con un amigo: 'Unirse a un amigo'.	To play with a friend: 'Join a friend'.
-Para seguir a {0}, abrí L4D2: la app mira en tu Steam dónde está mientras jugás.	To follow {0}, open L4D2: the app checks your Steam for where they are while you play.
+Para seguir a {0}, abrí L4D2: la app mira en tu Steam dónde está mientras jugás.	To follow {0}, open L4D2: the app uses Steam to see where they are while you play.
 Partidas	Games
 Partidas 5v5 o más grandes	5v5 or bigger games
 Partidas de 5 contra 5 o más grandes. Cambiarlo vuelve a buscar.	5 vs 5 or bigger games. Changing it searches again.
@@ -181,16 +179,16 @@ Pidiendo la lista de servidores a Steam...	Asking Steam for the server list...
 Pidiéndole a Steam las salas de espera de {0}...	Asking Steam for {0} lobbies...
 Ping máx.	Max ping
 Ping máximo	Max ping
-Primero donde seguro quedan en el mismo equipo, después por ping.	Where you're sure to end up on the same team first, then by ping.
+Primero donde seguro quedan en el mismo equipo, después por ping.	Servers where you're sure to land on the same team first, then by ping.
 Primero los ideales	Best match first
 Primero los que tienen más lugares libres (después, por ping).	Most free slots first (then by ping).
 PÚBLICA	PUBLIC
 Queda 1	1 left
 Quedan {0}	{0} left
-Queue 4 Dead  (v{0})	Queue 4 Dead  (v{0})
+Queue 4 Dead  ·  por EzChe	Queue 4 Dead  ·  by EzChe
 Queue 4 Dead: el server browser potenciado para Left 4 Dead 2	Queue 4 Dead: the supercharged server browser for Left 4 Dead 2
 Quitar de favoritos	Remove from favorites
-Quién hostea: oficiales de Valve, servers dedicados de la comunidad o un jugador	Who hosts: Valve official, community dedicated servers or a player
+Quién hostea: oficiales de Valve, servers dedicados de la comunidad o un jugador	Who hosts: Valve, community dedicated servers or a player
 Qué se juega en el server: vanilla, competitivo (confogl) o ZoneMod	What's played on the server: vanilla, competitive (confogl) or ZoneMod
 Realismo, Taaannnkk! y otros	Realism, Taaannnkk! and others
 Reanudar	Resume
@@ -198,7 +196,7 @@ Reiniciar	Restart
 Reiniciar para usar la v{0}	Restart to use v{0}
 Revisando si esta partida oficial es pública (no de solo amigos). Tarda unos segundos. Tocá la tarjeta para marcarla y no perderla de vista.	Checking whether this official game is public (not friends only). Takes a few seconds. Click the card to pin it so you don't lose it.
 SALA DE ESPERA	LOBBY
-SIN PARTIDA (ESPERAN GENTE)	NO GAME (WAITING FOR PLAYERS)
+SIN PARTIDA (ESPERAN GENTE)	NOT STARTED (WAITING FOR PLAYERS)
 SOLO AMIGOS	FRIENDS ONLY
 SOLO AMIGOS?	FRIENDS ONLY?
 Sala de espera	Lobby
@@ -209,8 +207,8 @@ Salir	Leave
 Saliste del grupo.	You left the group.
 Se instaló la versión {0}	Version {0} was installed
 Se liberó un lugar en el server de {0}: entrando...	A slot opened on {0}'s server: joining...
-Se sumó alguien al grupo: ahora son {0}.	Someone joined the group: you're {0} now.
-Seguimiento activado: te llevo con {0}.	Following on: I'll take you to {0}.
+Se sumó alguien al grupo: ahora son {0}.	Someone joined the group: there are {0} of you now.
+Seguimiento activado: te llevo con {0}.	Following again: I'll take you to {0}.
 Seguimiento en pausa.	Following paused.
 Seguimiento en pausa. 'Reanudar' lo vuelve a activar.	Following paused. 'Resume' turns it back on.
 Servers con una partida ya empezada y lugar libre	Servers with a game already underway and a free slot
@@ -248,13 +246,14 @@ sin lugar para ustedes	without room for you
 {0}   (pegalo en Win+R con el juego abierto)	{0}   (paste it in Win+R with the game open)
 {0}   (pegalo en Win+R)   o en la consola del juego: connect {1}	{0}   (paste it in Win+R)   or in the game console: connect {1}
 {0}  ·  Capítulo {1}	{0}  ·  Chapter {1}
-{0} de solo amigos	{0} friends only
+{0} de solo amigos	{0} friends-only
 {0} eligió una partida: te llevo ya.	{0} picked a game: taking you there now.
 {0} está en el menú del juego. Cuando entre a un server o arme un lobby, te llevo.	{0} is in the game menu. When they join a server or start a lobby, I'll take you.
 {0} está en otro server: te llevo.	{0} is on another server: taking you there.
 {0} está en un lobby. Te llevo...	{0} is in a lobby. Taking you there...
 {0} está en un server: te llevo.	{0} is on a server: taking you there.
 {0} ms	{0} ms
+{0} campañas	{0} campaigns
 {0} mutaciones	{0} mutations
 {0} no está jugando L4D2 ahora.	{0} isn't playing L4D2 right now.
 {0} por campaña / modo / server	{0} by campaign / mode / server
@@ -277,7 +276,7 @@ Depende	Depends
 Ups, algo falló (quedó anotado en eventos.log): {0}	Oops, something went wrong (logged to eventos.log): {0}
 Herramienta de fans, sin relación con Valve	Fan-made tool, not affiliated with Valve
 Reportar un problema	Report a problem
-¿Encontraste un error o te falta algo? Contámelo y me llega directo.	Found a bug or missing something? Tell me and it comes straight to me.
+¿Encontraste un error o te falta algo? Contámelo y me llega directo.	Found a bug or missing something? Tell me here and it goes straight to me.
 Contame qué pasó y qué esperabas que pasara. Cuanto más detalle, mejor.	Tell me what happened and what you expected to happen. The more detail, the better.
 Adjuntar el registro de la app (recomendado)	Attach the app's log (recommended)
 El registro dice qué vio y qué hizo la app: incluye tu nombre de Steam, el de tus amigos del grupo y los servers a los que entraste.	The log shows what the app saw and did: it includes your Steam name, your group friends' names and the servers you joined.
@@ -291,12 +290,12 @@ Ya estoy mandando un reporte.	Already sending a report.
 Aviso al instante de lugar libre	Instant free-slot alert
 Tu grupo se entera en el momento cuando alguien se va del server en el que estás.	Your group finds out right away when someone leaves the server you're on.
 No encontré la configuración de Steam en esta PC.	Couldn't find Steam's settings on this PC.
-Reiniciando Steam para cambiar la opción del juego...	Restarting Steam to change the game option...
-No pude cambiar la opción del juego. Probá de nuevo con Steam abierto y el juego cerrado.	Couldn't change the game option. Try again with Steam open and the game closed.
-Listo: desde la próxima vez que abras el juego, tu grupo se entera al instante cuando se libera un lugar.	Done: from the next time you open the game, your group finds out right away when a slot opens.
-Listo: saqué la opción del juego.	Done: I removed the game option.
-Cerrá el juego y tocá esto de nuevo: para cambiar la opción hay que reiniciar Steam.	Close the game and click this again: changing the option needs a Steam restart.
-Cuando alguien se va del server, el server tarda hasta 25 s en mostrar el lugar libre. Con esto, tu juego lo ve en el momento y la app le avisa a tu grupo para que entre ya. Alcanza con que lo active el líder.	When someone leaves a server, the server takes up to 25 s to show the free slot. With this, your game sees it right away and the app tells your group so they get in right away. Only the leader needs it.
+Reiniciando Steam para cambiar la opción del juego...	Restarting Steam to change the launch option...
+No pude cambiar la opción del juego. Probá de nuevo con Steam abierto y el juego cerrado.	Couldn't change the launch option. Try again with Steam open and the game closed.
+Listo: desde la próxima vez que abras el juego, tu grupo se entera al instante cuando se libera un lugar.	Done: next time you launch the game, your group will know the moment a slot opens.
+Listo: saqué la opción del juego.	Done: I removed the launch option.
+Cerrá el juego y tocá esto de nuevo: para cambiar la opción hay que reiniciar Steam.	Close the game and click this again: changing the launch option needs a Steam restart.
+Cuando alguien se va del server, el server tarda hasta 25 s en mostrar el lugar libre. Con esto, tu juego lo ve en el momento y la app le avisa a tu grupo para que entre ya. Alcanza con que lo active el líder.	When someone leaves a server, the server takes up to 25 s to show the free slot. With this, your game sees it instantly and the app tells your group so they can jump in. Only the leader needs it.
 Para activarlo, la app cierra Steam, agrega la opción -condebug al juego (tus otras opciones quedan igual) y lo vuelve a abrir.	To turn it on, the app closes Steam, adds the -condebug option to the game (your other options stay the same) and opens Steam again.
 La app cierra Steam, saca la opción -condebug del juego y lo vuelve a abrir.	The app closes Steam, removes the -condebug option from the game and opens Steam again.
 Activar	Turn on
@@ -683,7 +682,9 @@ public static class L4dDraw {
 }
 // Chip / pestaña / botón: "Clave  Valor  [n]  v". Active = abierto o elegido.
 public class L4dPill : Control {
-    public string Key = "", Value = "", Badge = "", Glyph = "";
+    // AllValue: el valor que significa "todos". Si el chip está achicado y tiene ese valor, muestra la clave
+    // ("Campañas" en vez de un "Todas" que solo no dice de qué).
+    public string Key = "", Value = "", Badge = "", Glyph = "", AllValue = "";
     public bool Chevron = true, Active, Compact;
     public Color Fill = Color.Empty, FillActive = Color.Empty, Hover = Color.Empty, Border = Color.Empty, BorderActive = Color.Empty;
     public Color KeyColor = Color.Gray, ValueColor = Color.White, ValueActive = Color.Empty, BadgeFill = Color.Gray, BadgeActive = Color.Empty, BadgeText = Color.White;
@@ -699,11 +700,12 @@ public class L4dPill : Control {
     protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
     static int W(string s, Font f) { return (string.IsNullOrEmpty(s) || f == null) ? 0 : TextRenderer.MeasureText(s, f, new Size(4000, 100), TF).Width; }
     bool ShowKey { get { return !Compact && !string.IsNullOrEmpty(Key); } }
+    string Shown { get { return (Compact && AllValue != "" && Value == AllValue && !string.IsNullOrEmpty(Key)) ? Key : Value; } }
     public int Measure() {
         int w = PadX;
         if (Glyph != "") w += W(Glyph, GlyphFont) + (Value != "" ? 6 : 0);
         if (ShowKey) w += W(Key, KeyFont) + 6;
-        w += W(Value, ValueFont);
+        w += W(Shown, ValueFont);
         if (Badge != "") w += 7 + W(Badge, BadgeFont) + 12;
         if (Chevron) w += 14;
         return w + PadX;
@@ -735,7 +737,7 @@ public class L4dPill : Control {
         }
         if (Glyph != "") x += draw(Glyph, GlyphFont, vc) + (Value != "" ? 6 : 0);
         if (ShowKey) x += draw(Key, KeyFont, KeyColor) + 6;
-        if (Value != "") x += draw(Value, ValueFont, vc);
+        if (Shown != "") x += draw(Shown, ValueFont, vc);
         if (Badge != "") {
             x += 7;
             int bw = W(Badge, BadgeFont) + 12, bh = 18;
@@ -1011,7 +1013,7 @@ $menuSupport.ShowCheckMargin = $false; $menuSupport.ShowImageMargin = $false
 $supportHead = New-Object Windows.Forms.ToolStripMenuItem((L "Es gratis y lo va a seguir siendo. Si te sirve, invitame un café:"))
 $supportHead.Enabled = $false
 [void]$menuSupport.Items.Add($supportHead)
-$supportLinks = @(@((L "Cafecito  ·  en pesos, desde Argentina"), 'https://cafecito.app/ezche'), @((L "Ko-fi  ·  en dólares, desde otros países"), 'https://ko-fi.com/ezche'))
+$supportLinks = @(@('Cafecito', 'https://cafecito.app/ezche'), @('Ko-fi', 'https://ko-fi.com/ezche'))
 if ($script:lang -ne 'es') { [array]::Reverse($supportLinks) }   # en inglés, Ko-fi primero
 foreach ($sl in $supportLinks) {
     $si = New-Object Windows.Forms.ToolStripMenuItem($sl[0])
@@ -1438,6 +1440,7 @@ $lblPing.Margin = New-Object Windows.Forms.Padding(0, 6, 6, 0)
 
 # Campaña y tipo de server (filtran la ultima busqueda al instante)
 $btnCamp = New-FilterChip (L "Campañas") (L "Todas")
+$btnCamp.AllValue = (L "Todas")
 $menuCamp = New-Object Windows.Forms.ContextMenuStrip
 $menuCamp.ShowCheckMargin = $true; $menuCamp.ShowImageMargin = $false
 $itemAll = New-Object Windows.Forms.ToolStripMenuItem((L "Todas las campañas"))
@@ -1459,6 +1462,7 @@ $menuCamp.add_Closing({ if ($_.CloseReason -eq 'ItemClicked') { $_.Cancel = $tru
 # Sin nada tildado = todos. El estado vive en el Tag del boton (los eventos lo leen de $this).
 function New-MultiPick($options, $saved, [string]$key) {
     $btn = New-FilterChip $key (L "Todos")
+    $btn.AllValue = (L "Todos")
     $menu = New-Object Windows.Forms.ContextMenuStrip
     $menu.ShowCheckMargin = $true; $menu.ShowImageMargin = $false
     $all = New-Object Windows.Forms.ToolStripMenuItem((L "Todos"))
@@ -2206,7 +2210,7 @@ function Update-CampButton {
     $btnCamp.Value = switch ($sel.Count) {
         0 { (L "Todas") }
         1 { $campItems[$sel[0]].Text }
-        default { "$($sel.Count) elegidas" }
+        default { (L "{0} campañas") -f $sel.Count }
     }
     $btnCamp.Fit(); Update-ChipLayout
 }
@@ -2566,7 +2570,7 @@ function Invoke-Join([string]$link) {
     Send-GoSignal $link
     if (Show-Game) { $gameFront.Stop(); $gameFront.Start() }
     if ($link -like 'steam://joinlobby/*') {
-        $status.Text = (L "Entrando a la sala...  Si `"Compartir mi partida`" está tildado, tus amigos que te siguen entran solos.")
+        $status.Text = (L "Entrando a la sala...  Tus amigos del grupo te siguen solos.")
     } else {
         $status.Text = ((L "Entrando a {0}...  Si quedan en equipos distintos: ESC > Cambiar de equipo.") -f $($link -replace '^steam://connect/'))
     }
@@ -4181,7 +4185,7 @@ function Invoke-AutoRefresh([string]$why, [int]$minAgeSec = 120) {
 $form.add_Activated({ Invoke-AutoRefresh 'volviste a la ventana' })
 # ---------------- actualizaciones ----------------
 # Al abrir la app: si hay version nueva firmada, se instala sola y se ofrece reiniciar.
-$form.Text = ((L "Queue 4 Dead  (v{0})") -f $AppVersion)
+$form.Text = (L "Queue 4 Dead  ·  por EzChe")
 $script:updatedTo = 0
 # -Manual: lo pidió el usuario desde los ajustes (se instala aunque esté apagado "Actualizarse sola" y avisa el resultado)
 function Request-Update([switch]$Manual) {
